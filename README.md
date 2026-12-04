@@ -8,12 +8,13 @@ C로 만든 epoll 기반 채팅 서버와 웹 클라이언트입니다. Redis에
 브라우저 ──HTTP──▶ C 서버 (:9000) ──▶ Redis
                    ├─ 정적 파일 (웹 UI)
                    ├─ REST API
-                   └─ /ws (예정)
+                   └─ WebSocket (/ws)
 ```
 
-- nginx 없이 C 서버 하나가 웹 UI, REST API, WebSocket(예정)을 같은 포트로 제공합니다. 같은 출처에서 동작하므로 CORS 설정이 필요 없습니다.
+- nginx 없이 C 서버 하나가 웹 UI, REST API, WebSocket을 같은 포트로 제공합니다. 같은 출처에서 동작하므로 CORS 설정이 필요 없습니다.
 - 로그인하면 `session_id`를 발급합니다(Redis `session:<token>`, TTL 24시간, 요청할 때마다 연장).
 - 메시지는 `room_msgs:<room_id>`에 최근 200개를 보관하고, `PUBLISH room:<room_id>`로 브로드캐스트합니다.
+- 서버는 WebSocket 연결마다 사용자와 참여 중인 방을 기억하고, Redis Pub/Sub(`room:<id>`, `user:<id>`)으로 받은 이벤트를 해당 연결에 푸시합니다. 초대나 방 생성은 `user:<id>` 채널로 알립니다.
 
 ## 기능 구성
 
@@ -206,10 +207,7 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | `REDIS_PORT` | `6379` | Redis 포트 |
 | `ZT_WEB_ROOT` | - | 웹 파일 경로. 없으면 웹 UI를 제공하지 않습니다 |
 
-친구 추가 API는 아직 없어서 친구 관계는 Redis에 직접 넣습니다.
-```bash
-docker exec zt-redis redis-cli SADD friends:tirtir alice
-```
+친구는 화면 왼쪽의 **전화번호로 친구 찾기**에서 추가합니다. 친구 관계는 단방향이라, 서로 방에 초대하려면 양쪽에서 각각 추가해야 합니다.
 
 ## API
 
@@ -225,6 +223,9 @@ docker exec zt-redis redis-cli SADD friends:tirtir alice
 | POST | `/room/invite` | 친구 초대 |
 | POST | `/room/message` | 메시지 전송 (`session_id` 필요) |
 | GET | `/room/messages?room_id=&session_id=` | 최근 메시지 50개 조회 |
+| GET | `/user?mdn=&session_id=` | 전화번호로 사용자 검색 (`is_friend`, `is_me` 포함) |
+| POST | `/friend` | 친구 추가 (`session_id`, `mdn`), 단방향 |
+| GET | `/ws?session_id=` | WebSocket 연결. `message`, `invite`, `room` 이벤트 수신 |
 
 ## 배포 (CI/CD, Kubernetes)
 
@@ -260,6 +261,6 @@ kubectl rollout restart deploy/test-server
 - [x] 채팅방 생성, 검색, 입장, 초대
 - [x] 메시지 전송 및 이력 조회
 - [x] 웹 클라이언트
-- [ ] WebSocket 실시간 수신
-- [ ] 친구 추가 API
+- [x] WebSocket 실시간 수신
+- [x] 친구 검색 및 추가
 - [ ] Redis 영속화 (StatefulSet + PVC)

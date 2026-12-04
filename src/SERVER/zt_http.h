@@ -66,6 +66,8 @@ typedef enum {
 	X(TOO_LARGE, "TOO_LARGE", "request too large") \
 	X(INVALID_SESSION, "INVALID_SESSION", "invalid or expired session") \
 	X(NOT_MEMBER, "NOT_MEMBER", "not a room member") \
+	X(ALREADY_FRIEND, "ALREADY_FRIEND", "already a friend") \
+	X(SELF_FRIEND, "SELF_FRIEND", "cannot add yourself") \
 	X(SERVER_ERROR, "SERVER_ERROR", "server error")
 
 typedef enum {
@@ -132,6 +134,8 @@ typedef struct {
 #define LIST_ROOMS_DATA_FMT "{\"room_id\":\"%s\",\"user_id\":\"%s\",\"room_type\":\"%s\"}"
 #define LIST_FRIENDS_DATA_FMT "{\"user_id\":\"%s\",\"name\":\"%s\",\"mdn\":\"%s\"}"
 #define INVITE_ROOM_DATA_FMT "{\"room_id\":\"%s\"}"
+#define FIND_USER_DATA_FMT \
+	"{\"user_id\":\"%s\",\"name\":\"%s\",\"mdn\":\"%s\",\"is_friend\":%s,\"is_me\":%s}"
 
 const char *zt_http_status_to_reason(int i_status_code);
 const char *zt_err_code_str(zt_err_code_t code);

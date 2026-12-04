@@ -389,6 +389,9 @@ int http_create_room(int socket, const char *buf, req_t *t_request)
 		goto next;
 	}
 
+	ws_notify_user(t_room.creator_id, WS_EVT_ROOM, t_room.room_id, t_room.creator_id);
+	ws_notify_members(t_room.members, WS_EVT_INVITE, t_room.room_id, t_room.creator_id);
+
 	snprintf(str_data_json, sizeof(str_data_json), CREATE_ROOM_DATA_FMT, t_room.room_id,
 		 t_room.channel_id);
 	e_result = RESULT_SUCCESS;
@@ -539,6 +542,7 @@ int http_join_room(int socket, const char *buf, req_t *t_request)
 				err_code = ZT_ERR_SERVER_ERROR;
 				goto next;
 			}
+			ws_notify_user(str_user_id, WS_EVT_ROOM, t_room.room_id, str_user_id);
 		}
 	}
 
@@ -788,6 +792,8 @@ int http_invite_room(int socket, const char *buf, req_t *t_request)
 		err_code = ZT_ERR_ROOM_NOT_FOUND;
 		goto next;
 	}
+
+	ws_notify_members(t_room.members, WS_EVT_INVITE, t_room.room_id, str_user_id);
 
 	snprintf(str_data_json, sizeof(str_data_json), INVITE_ROOM_DATA_FMT, t_room.room_id);
 	e_result = RESULT_SUCCESS;

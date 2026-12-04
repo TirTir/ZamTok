@@ -23,6 +23,11 @@ int http_list_friends(int sock_fd, const char *buf, req_t *request);
 int http_invite_room(int sock_fd, const char *buf, req_t *request);
 int http_send_message(int sock_fd, const char *buf, req_t *request);
 int http_list_messages(int sock_fd, const char *buf, req_t *request);
+int msg_respond(int sock_fd, req_t *request, int status, zt_err_code_t err_code,
+		const char *data_json);
+int http_find_user(int sock_fd, const char *buf, req_t *request);
+int http_add_friend(int sock_fd, const char *buf, req_t *request);
+int ws_handshake(int sock_fd, const char *buf, req_t *request);
 
 int hdl_accept(int listen_fd, int epfd);
 int hdl_socket(int epfd, int client_fd);
@@ -30,5 +35,7 @@ int hdl_header(char *header_buf, char *request_buf, int status, req_t *msg);
 int hdl_header_mime(char *content_type, int size, const char *uri);
 void hdl_bad_request(int client_fd);
 int hdl_send_http_json(int client_fd, res_t *response);
+int hdl_send_all(int client_fd, const char *buf, size_t len);
+int hdl_send_error(int client_fd, int status, zt_err_code_t err_code);
 
 #endif

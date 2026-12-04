@@ -1,7 +1,7 @@
 #include "zt_inc.h"
 
 zt_server_ctx_t g_server_ctx;
-unsigned char g_client_fd[MAX_CLIENTS / 8];
+unsigned char g_client_fd[(MAX_CLIENTS + 7) / 8];
 
 int main( int argc, char **argv )
 {

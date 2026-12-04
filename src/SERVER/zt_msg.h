@@ -16,4 +16,7 @@ int room_is_member(const char *room_id, const char *user_id);
 int room_member_add(const char *room_id, const char *user_id);
 int room_members_json(const char *room_id, char *out, size_t out_size);
 
+/* Decodes %XX; rejects empty values and quotes. */
+int msg_query_value(const char *uri, const char *key, char *out, size_t out_size);
+
 #endif

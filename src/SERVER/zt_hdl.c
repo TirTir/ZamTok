@@ -6,7 +6,7 @@
 #include <sys/stat.h>
 
 extern zt_server_ctx_t g_server_ctx;
-extern unsigned char g_client_fd[MAX_CLIENTS / 8];
+extern unsigned char g_client_fd[(MAX_CLIENTS + 7) / 8];
 
 #define HDL_SEND_TIMEOUT_MS 2000
 #define HDL_STATIC_FILE_MAX_LEN (2 * 1024 * 1024)
@@ -41,9 +41,12 @@ static const hdl_route_t g_routes[] = {
 	{ "POST", "/room/invite", false, http_invite_room },
 	{ "POST", "/room/message", false, http_send_message },
 	{ "GET", "/room/messages?", true, http_list_messages },
+	{ "GET", "/user?", true, http_find_user },
+	{ "POST", "/friend", false, http_add_friend },
+	{ "GET", "/ws?", true, ws_handshake },
 };
 
-static int hdl_send_all(int client_fd, const char *buf, size_t len)
+int hdl_send_all(int client_fd, const char *buf, size_t len)
 {
 	size_t off = 0;
 
@@ -99,7 +102,7 @@ int hdl_send_http_json(int client_fd, res_t *response)
 	return hdl_send_http_wire(client_fd, response);
 }
 
-static int hdl_send_error(int client_fd, int status, zt_err_code_t err_code)
+int hdl_send_error(int client_fd, int status, zt_err_code_t err_code)
 {
 	char body[256];
 	char wire[512];
@@ -408,6 +411,9 @@ int hdl_socket(int epfd, int client_fd)
 	}
 	rb->buf[rb->len] = '\0';
 
+	if (ws_is_active(client_fd))
+		return ws_on_data(client_fd, rb->buf, &rb->len);
+
 	/* The buffer may hold several pipelined requests. */
 	while (rb->len > 0) {
 		char req_buf[BUF_MAX_LEN];
@@ -448,6 +454,10 @@ int hdl_socket(int epfd, int client_fd)
 			rb->len = 0;
 			return rc;
 		}
+
+		/* Bytes after an upgrade are WebSocket frames. */
+		if (ws_is_active(client_fd))
+			return ws_on_data(client_fd, rb->buf, &rb->len);
 	}
 
 	return ZT_RC_OK;
@@ -485,6 +495,7 @@ int hdl_accept(int listen_fd, int epfd)
 	}
 
 	g_recv_buf[client_fd].len = 0;
+	ws_conn_close(client_fd);
 
 	socket_set_nonblocking(client_fd);
 	ev.events = EPOLLIN | EPOLLRDHUP;

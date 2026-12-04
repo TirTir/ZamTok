@@ -1,6 +1,6 @@
 #include "zt_inc.h"
 
-extern unsigned char g_client_fd[MAX_CLIENTS/8];
+extern unsigned char g_client_fd[(MAX_CLIENTS + 7) / 8];
 
 int socket_set_nonblocking(int socket )
 {
@@ -239,6 +239,7 @@ int socket_event_loop( int socket )
 					LOG_MSG("[EventLoop] Client FD=%d connection closed (events=0x%x)\n",
 						fd, tEvents[i].events);
 					(void)epoll_ctl( epfd, EPOLL_CTL_DEL, fd, NULL );
+					ws_conn_close( fd );
 					close( fd );
 					if ( fd >= 0 && fd < MAX_CLIENTS )
 						g_client_fd[fd/8] &= (unsigned char)~( 1 << ( fd % 8 ) );
@@ -256,6 +257,7 @@ int socket_event_loop( int socket )
 						else
 							LOG_MSG("[EventLoop] HDL_SOCKET fail FD=%d (rc=%d), closing\n", fd, rc);
 						(void)epoll_ctl( epfd, EPOLL_CTL_DEL, fd, NULL );
+						ws_conn_close( fd );
 						close( fd );
 						if ( fd >= 0 && fd < MAX_CLIENTS )
 							g_client_fd[fd/8] &= (unsigned char)~( 1 << ( fd % 8 ) );

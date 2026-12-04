@@ -3,8 +3,8 @@
 #define MSG_LIST_BUDGET (DATA_MAX_LEN - 256)
 #define MSG_PAYLOAD_MAX_LEN (MSG_TEXT_MAX_LEN * 6 + 256)
 
-static int msg_respond(int sock_fd, req_t *request, int status, zt_err_code_t err_code,
-		       const char *data_json)
+int msg_respond(int sock_fd, req_t *request, int status, zt_err_code_t err_code,
+		const char *data_json)
 {
 	res_t *res = generate_response(request, status);
 	int rc;
@@ -31,7 +31,7 @@ static int msg_hexval(char c)
 	return -1;
 }
 
-static int msg_query_value(const char *uri, const char *key, char *out, size_t out_size)
+int msg_query_value(const char *uri, const char *key, char *out, size_t out_size)
 {
 	const char *p = strchr(uri, '?');
 	size_t klen = strlen(key);

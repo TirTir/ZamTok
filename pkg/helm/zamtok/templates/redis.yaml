@@ -1,7 +1,7 @@
 {{- $g := .Values.global }}
 {{- $c := .Values.redis }}
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: data3-redis
   labels:
@@ -11,6 +11,7 @@ metadata:
     nfname: data3-redis
     version: R1.0.0
 spec:
+  serviceName: data3-redis
   replicas: {{ $c.replica }}
   selector:
     matchLabels:

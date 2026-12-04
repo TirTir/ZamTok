@@ -1,0 +1,59 @@
+{{- $g := .Values.global }}
+{{- $c := .Values.web }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data3-web
+  labels:
+    vendor: data3
+    app: data3-web
+    nftype: web
+    nfname: data3-web
+    version: R1.0.0
+spec:
+  replicas: {{ $c.replica }}
+  selector:
+    matchLabels:
+      vendor: data3
+      app: data3-web
+  template:
+    metadata:
+      labels:
+        vendor: data3
+        app: data3-web
+        nftype: web
+        nfname: data3-web
+        version: R1.0.0
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: web
+          image: "{{ $g.image.registry }}/{{ $c.image.repository }}:{{ $c.image.tag | default $g.image.tag }}"
+          imagePullPolicy: {{ $c.image.pullPolicy | default $g.image.pullPolicy }}
+          env:
+            - name: ZT_SERVER_ADDR
+              value: "data3-server:{{ .Values.server.port }}"
+          ports:
+            - name: http
+              containerPort: {{ $c.port }}
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data3-web
+  labels:
+    vendor: data3
+    app: data3-web
+    nftype: web
+    nfname: data3-web
+spec:
+  type: {{ $c.serviceType }}
+  selector:
+    vendor: data3
+    app: data3-web
+  ports:
+    - name: http
+      port: {{ $c.port }}
+      targetPort: http

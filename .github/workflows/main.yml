@@ -74,3 +74,12 @@ jobs:
           tags: |
             ${{ secrets.DOCKER_USERNAME }}/zamtok-server:latest
             ${{ secrets.DOCKER_USERNAME }}/zamtok-server:${{ github.sha }}
+      - name: Build and push web image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./src
+          file: src/release/Dockerfile-web
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ${{ secrets.DOCKER_USERNAME }}/zamtok-web:latest
+            ${{ secrets.DOCKER_USERNAME }}/zamtok-web:${{ github.sha }}

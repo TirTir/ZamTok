@@ -1,0 +1,61 @@
+{{- $g := .Values.global }}
+{{- $c := .Values.server }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data3-server
+  labels:
+    vendor: data3
+    app: data3-server
+    nftype: server
+    nfname: data3-server
+    version: R1.0.0
+spec:
+  replicas: {{ $c.replica }}
+  selector:
+    matchLabels:
+      vendor: data3
+      app: data3-server
+  template:
+    metadata:
+      labels:
+        vendor: data3
+        app: data3-server
+        nftype: server
+        nfname: data3-server
+        version: R1.0.0
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: server
+          image: "{{ $g.image.registry }}/{{ $c.image.repository }}:{{ $c.image.tag | default $g.image.tag }}"
+          imagePullPolicy: {{ $c.image.pullPolicy | default $g.image.pullPolicy }}
+          env:
+            - name: REDIS_HOST
+              value: data3-redis
+            - name: REDIS_PORT
+              value: {{ .Values.redis.port | quote }}
+          ports:
+            - name: http
+              containerPort: {{ $c.port }}
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data3-server
+  labels:
+    vendor: data3
+    app: data3-server
+    nftype: server
+    nfname: data3-server
+spec:
+  type: ClusterIP
+  selector:
+    vendor: data3
+    app: data3-server
+  ports:
+    - name: http
+      port: {{ $c.port }}
+      targetPort: http

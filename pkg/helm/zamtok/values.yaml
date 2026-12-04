@@ -1,0 +1,47 @@
+global:
+  image:
+    registry: docker.io
+    tag: latest
+    pullPolicy: Always
+
+redis:
+  replica: 1
+  port: 6379
+  image:
+    repository: library/redis
+    tag: 7-alpine
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+server:
+  replica: 1
+  port: 9000
+  image:
+    repository: tirtir0827/zamtok-server
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+web:
+  replica: 1
+  port: 80
+  serviceType: ClusterIP
+  image:
+    repository: tirtir0827/zamtok-web
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

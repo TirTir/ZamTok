@@ -18,6 +18,8 @@ const ERR_KO = {
   SERVER_ERROR: '서버 오류가 발생했습니다.',
   INVALID_SESSION: '로그인이 만료되었습니다. 다시 로그인하세요.',
   NOT_MEMBER: '이 방의 멤버가 아닙니다. 먼저 입장하세요.',
+  ALREADY_FRIEND: '이미 친구로 등록된 사용자입니다.',
+  SELF_FRIEND: '자기 자신은 친구로 추가할 수 없습니다.',
   NOT_FOUND: '서버에 없는 요청입니다.',
   TOO_LARGE: '요청이 너무 큽니다.',
   TIMEOUT: '서버 응답이 없습니다. (아직 서버에 없는 API일 수 있습니다)',
@@ -34,6 +36,8 @@ const state = {
   roomInfo: {},
   joined: new Set(),
   messages: {},
+  unread: {},
+  found: null,
   ws: null,
   wsRetry: 0,
   wsTimer: null,
@@ -168,7 +172,9 @@ async function onSignup(e) {
 function logout() {
   sessionStorage.removeItem('zt_me');
   closeWs();
-  Object.assign(state, { me: null, session: null, friends: [], rooms: [], current: null, roomInfo: {}, messages: {} });
+  Object.assign(state, { me: null, session: null, friends: [], rooms: [], current: null, roomInfo: {}, messages: {}, unread: {}, found: null });
+  updateTitle();
+  renderFound();
   state.joined = new Set();
   show($('#auth'), true);
   ['#sidebar', '#panel', '#user-box'].forEach((s) => show($(s), false));
@@ -213,6 +219,7 @@ function renderRooms() {
   },
   h('span', { class: 'type' }, r.room_type),
   h('span', { class: 'txt' }, h('span', { class: 'name' }, r.room_id), h('span', { class: 'muted' }, '방장 ' + r.user_id)),
+  state.unread[r.room_id] ? h('span', { class: 'unread', 'aria-label': '읽지 않은 메시지 ' + state.unread[r.room_id] + '개' }, state.unread[r.room_id]) : null,
   h('span', { class: 'pill ' + (canEnter(r.room_id) ? 'pill-on' : 'pill-off') }, canEnter(r.room_id) ? '입장 가능' : '잠김'))));
   if (!state.rooms.length) list.replaceChildren(h('p', { class: 'muted', style: 'padding:8px 12px' }, '방이 없습니다.'));
   $('#room-count').textContent = state.rooms.length + '개';
@@ -292,6 +299,8 @@ function parseMembers(v) {
 
 async function openRoom(roomId, searchData) {
   state.current = roomId;
+  delete state.unread[roomId];
+  updateTitle();
   const room = state.rooms.find((r) => r.room_id === roomId) || { room_id: roomId, user_id: '?', room_type: '?' };
   $('#room-title').textContent = roomId;
   $('#room-meta').textContent = room.room_type + ' · 방장 ' + room.user_id + ' · 채널 room:' + roomId;
@@ -345,7 +354,6 @@ async function onJoin(e) {
   toastRes(res, '입장했습니다.');
   if (!res.success) return;
   state.joined.add(state.current);
-  wsSend({ type: 'subscribe', room_id: state.current });
   openRoom(state.current);
 }
 
@@ -404,19 +412,78 @@ async function onSend(e) {
   if (!wsOpen()) pushMessage(state.current, { id: res.data && res.data.id, from: state.me.user_id, text, ts: Math.floor(Date.now() / 1000) });
 }
 
+async function onFindFriend(e) {
+  e.preventDefault();
+  const mdn = fld(e.target, 'mdn').value.trim();
+  if (!/^[0-9]{1,15}$/.test(mdn)) return toast(false, 'INVALID_PARAMS', '전화번호는 숫자만 입력하세요.');
+  const res = await api('GET', '/user?mdn=' + encodeURIComponent(mdn) + '&session_id=' + encodeURIComponent(state.session));
+  state.found = res.success ? res.data : null;
+  if (!res.success) toastRes(res);
+  renderFound();
+}
+
+async function onAddFriend() {
+  const target = state.found;
+  if (!target) return;
+  const res = await api('POST', '/friend', { session_id: state.session, mdn: target.mdn });
+  toastRes(res, target.name + ' 님을 친구로 추가했습니다.');
+  if (!res.success) return;
+  state.found = null;
+  $('#friend-form').reset();
+  renderFound();
+  loadFriends();
+}
+
+function renderFound() {
+  const box = $('#friend-found');
+  const f = state.found;
+  show(box, !!f);
+  if (!f) return box.replaceChildren();
+  let action;
+  if (f.is_me) action = h('span', { class: 'muted' }, '나');
+  else if (f.is_friend) action = h('span', { class: 'pill pill-on' }, '이미 친구');
+  else action = h('button', { class: 'btn2 small', type: 'button', onclick: onAddFriend }, '친구 추가');
+  box.replaceChildren(h('div', { class: 'avatar' }, initial(f.name)),
+    h('div', { class: 'grow' }, h('div', {}, f.name + ' ', h('span', { class: 'muted' }, '@' + f.user_id)), h('div', { class: 'muted' }, f.mdn)),
+    action);
+}
+
 function setWsStatus(kind, text) {
   const el = $('#ws-status');
   el.className = 'pill ' + { on: 'pill-on', wait: 'pill-wait', off: 'pill-off' }[kind];
   el.textContent = text;
 }
 function wsOpen() { return state.ws && state.ws.readyState === WebSocket.OPEN; }
-function wsSend(obj) { if (wsOpen()) state.ws.send(JSON.stringify(obj)); }
+
+function updateTitle() {
+  const n = Object.values(state.unread).reduce((a, b) => a + b, 0);
+  document.title = (n ? '(' + n + ') ' : '') + 'ZamTok';
+}
+
+function onWsMessage(m) {
+  if (m.type === 'message' && m.room_id) {
+    pushMessage(m.room_id, { id: m.id, from: m.from, text: m.text, ts: m.ts });
+    const mine = m.from === state.me.user_id;
+    const viewing = m.room_id === state.current && !document.hidden;
+    if (!mine && !viewing) {
+      state.unread[m.room_id] = (state.unread[m.room_id] || 0) + 1;
+      updateTitle();
+      renderRooms();
+      if (m.room_id !== state.current) toast(true, '새 메시지', m.room_id + ' · ' + m.from + ': ' + m.text.slice(0, 60));
+    }
+  } else if ((m.type === 'invite' || m.type === 'room') && m.room_id) {
+    state.joined.add(m.room_id);
+    if (m.type === 'invite' && m.from !== state.me.user_id) toast(true, '초대', m.from + ' 님이 ' + m.room_id + ' 방에 초대했습니다.');
+    loadRooms();
+    if (m.room_id === state.current) openRoom(m.room_id);
+  }
+}
 
 function connectWs() {
   if (!state.me) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const q = state.session ? 'session=' + encodeURIComponent(state.session) : 'user_id=' + encodeURIComponent(state.me.user_id);
-  const ws = new WebSocket(proto + '//' + location.host + '/ws?' + q);
+  if (!state.me || !state.session) return setWsStatus('off', '실시간 꺼짐');
+  const ws = new WebSocket(proto + '//' + location.host + '/ws?session_id=' + encodeURIComponent(state.session));
   state.ws = ws;
   setWsStatus('wait', '실시간 연결 중');
 
@@ -429,13 +496,7 @@ function connectWs() {
     let m;
     try { m = JSON.parse(ev.data); } catch (_) { return; }
     addLog('WS ← ' + (m.type || '?'), '', 200, m);
-    if (m.type === 'message' && m.room_id) {
-      pushMessage(m.room_id, { id: m.id, from: m.from, text: m.text, ts: m.ts });
-    } else if (m.type === 'invite' && m.room_id) {
-      toast(true, 'INVITE', (m.from || '누군가') + ' 님이 ' + m.room_id + ' 방에 초대했습니다.');
-      state.joined.add(m.room_id);
-      loadRooms();
-    }
+    onWsMessage(m);
   };
   ws.onclose = () => {
     if (state.ws !== ws) return;
@@ -443,7 +504,7 @@ function connectWs() {
     if (!state.me) return setWsStatus('off', '실시간 꺼짐');
     state.wsRetry += 1;
     const delay = Math.min(30000, 1000 * 2 ** Math.min(state.wsRetry, 5));
-    setWsStatus(state.wsRetry > 3 ? 'off' : 'wait', state.wsRetry > 3 ? '실시간 미지원 (재시도 중)' : '재연결 중');
+    setWsStatus(state.wsRetry > 3 ? 'off' : 'wait', state.wsRetry > 3 ? '실시간 끊김 (재시도 중)' : '재연결 중');
     state.wsTimer = setTimeout(connectWs, delay);
   };
 }
@@ -474,6 +535,14 @@ function init() {
   $('#invite-form').addEventListener('submit', onInvite);
   $('#send-form').addEventListener('submit', onSend);
   $('#log-clear').addEventListener('click', () => $('#log-list').replaceChildren());
+  $('#friend-form').addEventListener('submit', onFindFriend);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.current && state.unread[state.current]) {
+      delete state.unread[state.current];
+      updateTitle();
+      renderRooms();
+    }
+  });
 
   const saved = sessionStorage.getItem('zt_me');
   if (saved) {

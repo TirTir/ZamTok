@@ -63,6 +63,9 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; background: #EEF0
 .item .name { font-weight: 500; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .friend { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .friend .avatar { width: 32px; height: 32px; background: #E6F4EA; color: #146C2E; font-size: 13px; }
+.friend-add { padding: 0 4px 8px; flex-wrap: nowrap; }
+.found { border: 1px solid #DCE5FB; background: #F5F8FF; border-radius: 8px; margin: 0 4px 8px; }
+.unread { min-width: 22px; height: 22px; padding: 0 6px; flex: none; border-radius: 999px; background: #D93025; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 
 .panel { flex: 999 1 520px; min-width: 0; min-height: 640px; display: flex; flex-direction: column; }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px; text-align: center; }

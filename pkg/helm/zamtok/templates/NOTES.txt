@@ -1,8 +1,0 @@
-ZamTok deployed.
-{{- if and .Values.web.enabled (eq .Values.web.service.type "NodePort") }}
-
-  Web:  http://localhost:{{ .Values.web.service.nodePort }}
-{{- end }}
-
-  kubectl get pods -l app.kubernetes.io/instance={{ .Release.Name }}
-  kubectl logs deploy/{{ include "zamtok.fullname" . }}-web

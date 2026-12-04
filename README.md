@@ -5,14 +5,13 @@ C로 만든 epoll 기반 채팅 서버와 웹 클라이언트입니다. Redis에
 ## 구조
 
 ```
-브라우저 ──▶ web (nginx, NodePort 30090)
-              ├─ /          → 정적 파일 (웹 UI)
-              └─ /api/*     → server:9000 (REST API, /api/ws WebSocket)
-             server (C) ──▶ redis (StatefulSet + PVC, AOF)
+브라우저 ──HTTP──▶ C 서버 (:9000) ──▶ Redis
+                   ├─ 정적 파일 (웹 UI)
+                   ├─ REST API
+                   └─ WebSocket (/ws)
 ```
 
-- 이미지를 `zamtok-web`, `zamtok-server`, `zamtok-client`로 나누고 Helm 차트(`pkg/helm/zamtok`)로 함께 배포합니다.
-- 브라우저는 web 주소 하나만 보고, nginx가 `/api/` 접두어를 떼고 서버로 넘깁니다. 같은 출처라 CORS 설정이 필요 없습니다.
+- nginx 없이 C 서버 하나가 웹 UI, REST API, WebSocket을 같은 포트로 제공합니다. 같은 출처에서 동작하므로 CORS 설정이 필요 없습니다.
 - 로그인하면 `session_id`를 발급합니다(Redis `session:<token>`, TTL 24시간, 요청할 때마다 연장).
 - 메시지는 `room_msgs:<room_id>`에 최근 200개를 보관하고, `PUBLISH room:<room_id>`로 브로드캐스트합니다.
 - 서버는 WebSocket 연결마다 사용자와 참여 중인 방을 기억하고, Redis Pub/Sub(`room:<id>`, `user:<id>`)으로 받은 이벤트를 해당 연결에 푸시합니다. 초대나 방 생성은 `user:<id>` 채널로 알립니다.
@@ -180,12 +179,10 @@ Access Token과 Refresh Token은 OpenSSL에서 제공하는 `RAND_bytes()`를 �
 | `src/SERVER/` | C 서버 (epoll, HTTP 파서, Redis 연동) |
 | `src/CLIENT/` | C 터미널 클라이언트 (K8s 테스트용) |
 | `src/WEB/public/` | 웹 클라이언트 (Vanilla JS) |
-| `src/WEB/nginx/` | web 이미지의 nginx 설정 (정적 파일, `/api` 프록시) |
 | `src/common/` | 서버와 클라이언트가 함께 쓰는 헤더 |
-| `src/release/` | Dockerfile (`Dockerfile-server`, `Dockerfile-web`, `Dockerfile-client`), 빌드 결과물 |
-| `pkg/helm/zamtok/` | Helm 차트 (server, web, redis, client) |
-| `pkg/K8S/Rules` | kubectl 명령 메모 |
-| `pkg/scripts/` | 컨테이너 초기화 스크립트 (현재 차트에서는 사용 안 함) |
+| `src/release/` | Dockerfile (`Dockerfile-server`, `Dockerfile-client`), 빌드 결과물 |
+| `pkg/K8S/` | Kubernetes 매니페스트 |
+| `pkg/scripts/` | 컨테이너 초기화 스크립트 |
 | `prototype/csharp/` | 초기 C# WinForms 프로토타입 (보관용, 현재 사용 안 함) |
 
 ## 로컬 실행
@@ -202,7 +199,7 @@ docker run -d --name zt-redis -p 6379:6379 redis:7-alpine
 cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.0.0.1 ./release/SERVER 9000
 ```
 
-브라우저에서 http://localhost:9000 을 엽니다. 로컬에서는 nginx 없이 서버가 웹 파일까지 제공하고, `/api` 접두어도 그대로 받습니다.
+브라우저에서 http://localhost:9000 을 엽니다.
 
 | 환경변수 | 기본값 | 설명 |
 |---|---|---|
@@ -213,8 +210,6 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 친구는 화면 왼쪽의 **전화번호로 친구 찾기**에서 추가합니다. 친구 관계는 단방향이라, 서로 방에 초대하려면 양쪽에서 각각 추가해야 합니다.
 
 ## API
-
-브라우저에서는 web을 거치므로 아래 경로 앞에 `/api`를 붙여 호출합니다(예: `/api/login`, `/api/ws`). 서버에 직접 요청할 때는 붙여도 되고 빼도 됩니다.
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
@@ -232,42 +227,33 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | POST | `/friend` | 친구 추가 (`session_id`, `mdn`), 단방향 |
 | GET | `/ws?session_id=` | WebSocket 연결. `message`, `invite`, `room` 이벤트 수신 |
 
-## 배포 (CI/CD, Helm)
+## 배포 (CI/CD, Kubernetes)
 
-`main`에 push하면 GitHub Actions(`.github/workflows/main.yml`)가 Helm 차트를 검사하고, `src/release/Dockerfile-*`로 이미지를 빌드해 Docker Hub에 올립니다. PR에서는 빌드와 검사만 하고 이미지는 올리지 않습니다.
+`main`에 push하면 GitHub Actions(`.github/workflows/main.yml`)가 `src/release/Dockerfile-*`로 이미지를 빌드해 Docker Hub에 올립니다. PR에서는 빌드만 하고 이미지는 올리지 않습니다.
 
-| 이미지 | 내용 | 태그 |
-|---|---|---|
-| `zamtok-server` | C 서버 | `latest`, `<커밋 SHA>` |
-| `zamtok-web` | nginx + 웹 파일 + `/api` 프록시 | `latest`, `<커밋 SHA>` |
-| `zamtok-client` | C 터미널 클라이언트 | `latest`, `<커밋 SHA>` |
+| 이미지 | 태그 |
+|---|---|
+| `zamtok-server` | `latest`, `<커밋 SHA>` |
+| `zamtok-client` | `latest`, `<커밋 SHA>` |
 
-설치하거나 업데이트합니다.
+K8s는 `latest`를 받습니다. 이전 버전으로 되돌릴 때는 매니페스트의 이미지 태그를 해당 커밋 SHA로 바꿔서 배포합니다.
+
 ```bash
-helm upgrade --install zamtok pkg/helm/zamtok
+kubectl apply -f pkg/K8S/
+```
+```bash
+kubectl rollout restart deploy/test-server
 ```
 
-특정 커밋 이미지로 배포합니다.
-```bash
-helm upgrade --install zamtok pkg/helm/zamtok --set image.tag=<커밋 SHA>
-```
+배포한 뒤 http://localhost:30090 (NodePort)으로 접속합니다.
 
-이전 배포로 되돌립니다.
-```bash
-helm rollback zamtok
-```
-
-배포한 뒤 http://localhost:30090 으로 접속합니다. 주요 설정은 `values.yaml`에 있습니다.
-
-| 값 | 기본값 | 설명 |
-|---|---|---|
-| `image.tag` | `latest` | 전체 이미지 태그. `server.image.tag` 등으로 개별 지정 가능 |
-| `web.service.nodePort` | `30090` | 브라우저 접속 포트 |
-| `redis.persistence.size` | `1Gi` | Redis 데이터 PVC 크기 |
-| `server.logPersistence.enabled` | `true` | 서버 로그를 PVC(`/storage/zamtok/server.log`)에 저장 |
-| `client.enabled` | `true` | C 터미널 클라이언트 StatefulSet 배포 여부 |
-
-`helm uninstall`을 해도 Redis 데이터 PVC(`data-zamtok-redis-0`)는 남습니다. 데이터까지 지우려면 PVC를 직접 삭제합니다.
+| 리소스 | 내용 |
+|---|---|
+| `server.yaml` | 서버 Deployment, NodePort 30090 Service |
+| `client.yaml` | C 터미널 클라이언트 StatefulSet (2개) |
+| `db.yaml` | Redis Pod, Service |
+| `configmap.yaml` | Redis 주소, 서버 시작 스크립트 |
+| `pvc-log.yaml` | 서버 로그용 PVC |
 
 ## 진행 상황
 
@@ -277,5 +263,4 @@ helm rollback zamtok
 - [x] 웹 클라이언트
 - [x] WebSocket 실시간 수신
 - [x] 친구 검색 및 추가
-- [x] Redis 영속화 (StatefulSet + PVC, AOF)
-- [x] 이미지 분리 (server, web, client) 및 Helm 차트
+- [ ] Redis 영속화 (StatefulSet + PVC)

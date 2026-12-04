@@ -40,6 +40,7 @@ const state = {
 };
 
 const $ = (sel) => document.querySelector(sel);
+const fld = (form, name) => form.elements.namedItem(name);
 
 function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -134,8 +135,8 @@ function setAuthTab(tab) {
 async function onLogin(e) {
   e.preventDefault();
   const f = e.target;
-  const user_id = f.user_id.value.trim();
-  const password = f.password.value;
+  const user_id = fld(f, 'user_id').value.trim();
+  const password = fld(f, 'password').value;
   if (hasQuote(user_id, password)) return toast(false, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
 
   const res = await api('POST', '/login', { user_id, password });
@@ -145,21 +146,21 @@ async function onLogin(e) {
   state.me = { user_id, name: data.name || user_id };
   state.session = data.session_id || null;
   sessionStorage.setItem('zt_me', JSON.stringify({ me: state.me, session: state.session }));
-  f.password.value = '';
+  fld(f, 'password').value = '';
   enterApp();
 }
 
 async function onSignup(e) {
   e.preventDefault();
   const f = e.target;
-  const body = { user_id: f.user_id.value.trim(), name: f.name.value.trim(), password: f.password.value, mdn: f.mdn.value.trim() };
+  const body = { user_id: fld(f, 'user_id').value.trim(), name: fld(f, 'name').value.trim(), password: fld(f, 'password').value, mdn: fld(f, 'mdn').value.trim() };
   if (hasQuote(body.user_id, body.name, body.password, body.mdn)) return toast(false, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
 
   const res = await api('POST', '/join', body);
   toastRes(res, '가입 완료! 이제 로그인하세요.');
   if (res.success) {
     f.reset();
-    $('#login-form').user_id.value = body.user_id;
+    fld($('#login-form'), 'user_id').value = body.user_id;
     setAuthTab('login');
   }
 }
@@ -252,15 +253,15 @@ function openCreate() {
   setView('create');
 }
 function updateRoomIdPreview() {
-  $('#room-id-preview').textContent = ($('#view-create').room_id.value.trim() || '<room_id>') + '_' + state.me.user_id;
+  $('#room-id-preview').textContent = (fld($('#view-create'), 'room_id').value.trim() || '<room_id>') + '_' + state.me.user_id;
 }
 
 async function onCreate(e) {
   e.preventDefault();
   const f = e.target;
   const members = checkedValues(f, 'member');
-  const room_type = f.room_type.value;
-  const body = { room_id: f.room_id.value.trim(), password: f.password.value, user_id: state.me.user_id, room_type, members: members.join(',') };
+  const room_type = fld(f, 'room_type').value;
+  const body = { room_id: fld(f, 'room_id').value.trim(), password: fld(f, 'password').value, user_id: state.me.user_id, room_type, members: members.join(',') };
   if (hasQuote(body.room_id, body.password)) return toast(false, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
   if (room_type === '1:1' && members.length !== 1) return toast(false, 'INVALID_PARAMS', '1:1 방은 친구를 정확히 1명 골라야 합니다.');
   if (room_type === '1:N' && members.length < 1) return toast(false, 'INVALID_PARAMS', '친구를 1명 이상 고르세요.');
@@ -276,7 +277,7 @@ async function onCreate(e) {
 
 async function onSearch(e) {
   e.preventDefault();
-  const q = e.target.q.value.trim();
+  const q = fld(e.target, 'q').value.trim();
   const res = await api('GET', '/room?id=' + encodeURIComponent(q));
   if (!res.success) return toastRes(res);
   if (!state.rooms.some((r) => r.room_id === q)) await loadRooms();
@@ -337,7 +338,7 @@ function renderRoom() {
 async function onJoin(e) {
   e.preventDefault();
   const f = e.target;
-  const body = { room_id: state.current, password: f.password.value };
+  const body = { room_id: state.current, password: fld(f, 'password').value };
   if (state.session) body.session_id = state.session;
   const res = await api('POST', '/room/join', body);
   f.reset();
@@ -393,7 +394,7 @@ async function loadHistory(roomId) {
 async function onSend(e) {
   e.preventDefault();
   const f = e.target;
-  const text = f.text.value.trim();
+  const text = fld(f, 'text').value.trim();
   if (!text) return;
   if (!state.session) return toast(false, 'INVALID_SESSION', ERR_KO.INVALID_SESSION);
   const res = await api('POST', '/room/message', { room_id: state.current, session_id: state.session, text });
@@ -465,7 +466,7 @@ function init() {
   $('#to-create').addEventListener('click', openCreate);
   $('#create-cancel').addEventListener('click', () => setView('home'));
   $('#view-create').addEventListener('submit', onCreate);
-  $('#view-create').room_id.addEventListener('input', updateRoomIdPreview);
+  fld($('#view-create'), 'room_id').addEventListener('input', updateRoomIdPreview);
   $('#search-form').addEventListener('submit', onSearch);
   $('#refresh-rooms').addEventListener('click', loadRooms);
   $('#room-close').addEventListener('click', () => setView('home'));

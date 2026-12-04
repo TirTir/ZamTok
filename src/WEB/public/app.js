@@ -1,6 +1,6 @@
 'use strict';
 
-const API_BASE = '';
+const API_BASE = '/api';
 const REQUEST_TIMEOUT_MS = 8000;
 const LOG_MAX = 15;
 
@@ -483,7 +483,7 @@ function connectWs() {
   if (!state.me) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   if (!state.me || !state.session) return setWsStatus('off', '실시간 꺼짐');
-  const ws = new WebSocket(proto + '//' + location.host + '/ws?session_id=' + encodeURIComponent(state.session));
+  const ws = new WebSocket(proto + '//' + location.host + API_BASE + '/ws?session_id=' + encodeURIComponent(state.session));
   state.ws = ws;
   setWsStatus('wait', '실시간 연결 중');
 

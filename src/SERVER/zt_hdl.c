@@ -12,6 +12,7 @@ extern unsigned char g_client_fd[(MAX_CLIENTS + 7) / 8];
 #define HDL_STATIC_FILE_MAX_LEN (2 * 1024 * 1024)
 #define HDL_WEB_ROOT_DEFAULT "./www"
 #define HDL_WEB_ROOT_ENV "ZT_WEB_ROOT"
+#define HDL_API_PREFIX "/api"
 
 /* Per-fd buffer: a request may arrive in several reads. */
 typedef struct {
@@ -350,6 +351,9 @@ static int hdl_dispatch(int client_fd, char *read_buf)
 	}
 
 	snprintf(request.str_method, sizeof(request.str_method), "%s", method);
+	/* Behind nginx the prefix is stripped; accept it too when serving directly. */
+	if (!strncmp(uri, HDL_API_PREFIX "/", sizeof(HDL_API_PREFIX)))
+		uri += sizeof(HDL_API_PREFIX) - 1;
 	snprintf(request.str_uri, sizeof(request.str_uri), "%s", uri);
 	snprintf(request.str_version, sizeof(request.str_version), "%s", version);
 

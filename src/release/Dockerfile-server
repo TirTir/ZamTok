@@ -27,9 +27,6 @@ RUN echo "/usr/local/lib" > /etc/ld.so.conf.d/local.conf && \
 COPY release/SERVER /app/server
 RUN chmod +x /app/server
 
-COPY WEB/public/ /app/www/
-ENV ZT_WEB_ROOT=/app/www
-
 EXPOSE 9000
 
 CMD ["/app/server", "9000"]

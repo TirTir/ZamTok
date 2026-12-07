@@ -113,7 +113,7 @@ int room_is_member(const char *room_id, const char *user_id)
 		return -1;
 
 	snprintf(key, sizeof(key), ROOM_MEMBERS_KEY_FMT, room_id);
-	reply = redisCommand(ctx, "SISMEMBER %s %s", key, user_id);
+	reply = redis_cmd("SISMEMBER %s %s", key, user_id);
 	if (reply && reply->type == REDIS_REPLY_INTEGER)
 		rc = (reply->integer > 0) ? 1 : 0;
 	if (reply)
@@ -135,7 +135,7 @@ int room_member_add(const char *room_id, const char *user_id)
 	snprintf(members_key, sizeof(members_key), ROOM_MEMBERS_KEY_FMT, room_id);
 	snprintf(rooms_key, sizeof(rooms_key), USER_ROOMS_KEY_FMT, user_id);
 
-	reply = redisCommand(ctx, "SADD %s %s", members_key, user_id);
+	reply = redis_cmd("SADD %s %s", members_key, user_id);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR) {
 		if (reply)
 			freeReplyObject(reply);
@@ -143,7 +143,7 @@ int room_member_add(const char *room_id, const char *user_id)
 	}
 	freeReplyObject(reply);
 
-	reply = redisCommand(ctx, "SADD %s %s", rooms_key, room_id);
+	reply = redis_cmd("SADD %s %s", rooms_key, room_id);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR) {
 		if (reply)
 			freeReplyObject(reply);
@@ -167,7 +167,7 @@ int room_members_json(const char *room_id, char *out, size_t out_size)
 		return ZT_RC_ARG_INVALID;
 
 	snprintf(key, sizeof(key), ROOM_MEMBERS_KEY_FMT, room_id);
-	reply = redisCommand(ctx, "SMEMBERS %s", key);
+	reply = redis_cmd("SMEMBERS %s", key);
 	if (reply == NULL || reply->type != REDIS_REPLY_ARRAY) {
 		if (reply)
 			freeReplyObject(reply);
@@ -235,7 +235,7 @@ int http_send_message(int sock_fd, const char *buf, req_t *request)
 		return msg_respond(sock_fd, request, status, err, NULL);
 
 	snprintf(key, sizeof(key), ROOM_MSG_SEQ_KEY_FMT, room_id);
-	reply = redisCommand(ctx, "INCR %s", key);
+	reply = redis_cmd("INCR %s", key);
 	if (reply == NULL || reply->type != REDIS_REPLY_INTEGER) {
 		if (reply)
 			freeReplyObject(reply);
@@ -253,7 +253,7 @@ int http_send_message(int sock_fd, const char *buf, req_t *request)
 
 	/* Store first so history survives a failed publish. */
 	snprintf(key, sizeof(key), ROOM_MSGS_KEY_FMT, room_id);
-	reply = redisCommand(ctx, "LPUSH %s %s", key, payload);
+	reply = redis_cmd("LPUSH %s %s", key, payload);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR) {
 		if (reply)
 			freeReplyObject(reply);
@@ -261,12 +261,12 @@ int http_send_message(int sock_fd, const char *buf, req_t *request)
 	}
 	freeReplyObject(reply);
 
-	reply = redisCommand(ctx, "LTRIM %s 0 %d", key, ROOM_MSGS_KEEP - 1);
+	reply = redis_cmd("LTRIM %s 0 %d", key, ROOM_MSGS_KEEP - 1);
 	if (reply)
 		freeReplyObject(reply);
 
 	snprintf(channel, sizeof(channel), "%s%s", ROOM_CHANNEL_PREFIX, room_id);
-	reply = redisCommand(ctx, "PUBLISH %s %s", channel, payload);
+	reply = redis_cmd("PUBLISH %s %s", channel, payload);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR)
 		LOG_MSG("[msg] publish fail: channel=%s\n", channel);
 	if (reply)
@@ -313,7 +313,7 @@ int http_list_messages(int sock_fd, const char *buf, req_t *request)
 		return msg_respond(sock_fd, request, status, err, NULL);
 
 	snprintf(key, sizeof(key), ROOM_MSGS_KEY_FMT, room_id);
-	reply = redisCommand(ctx, "LRANGE %s 0 %d", key, ROOM_MSGS_HISTORY - 1);
+	reply = redis_cmd("LRANGE %s 0 %d", key, ROOM_MSGS_HISTORY - 1);
 	if (reply == NULL || reply->type != REDIS_REPLY_ARRAY) {
 		if (reply)
 			freeReplyObject(reply);

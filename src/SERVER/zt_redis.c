@@ -1,56 +1,78 @@
 #include "zt_inc.h"
 
 static redisContext *g_redis_ctx = NULL;
+static char g_redis_host[256] = "127.0.0.1";
+static int g_redis_port = 6379;
+static time_t g_redis_fail_at = 0;
 
 /*--------------------------------------------------------------------------
  *   STATIC FUNCTION PROTOTYPE
  *-------------------------------------------------------------------------*/
+static int redis_cmd_connect(void);
 static int redis_exists_key(const char *str_key);
 static char *redis_trim_token(char *str);
 static int redis_add_room_member(const char *room_id, const char *user_id);
 static int redis_add_room_members(const char *room_id, const char *members);
 
 /*--------------------------------------------------------------------------
- *   EXTERN FUNCTION 
+ *   EXTERN FUNCTION
  *-------------------------------------------------------------------------*/
 int redis_connect(const char *str_host, int i_port)
 {
-	if (g_redis_ctx != NULL) {
-		redisFree(g_redis_ctx);
-		g_redis_ctx = NULL;
-	}
+	if (str_host != NULL)
+		snprintf(g_redis_host, sizeof(g_redis_host), "%s", str_host);
+	if (i_port > 0)
+		g_redis_port = i_port;
 
-	if (str_host == NULL)
-		str_host = "127.0.0.1";
+	/* The pubsub thread keeps reconnecting on its own, even if Redis is down now */
+	if (redis_pubsub_init(g_redis_host, g_redis_port) != ZT_RC_OK)
+		return ZT_RC_REDIS;
 
-	if (i_port <= 0)
-		i_port = 6379;
-
-	g_redis_ctx = redisConnect(str_host, i_port);
-	if (g_redis_ctx == NULL || g_redis_ctx->err) 
-	{
-		if (g_redis_ctx)
-			LOG_MSG("[redis] connect fail: %s\n", g_redis_ctx->errstr);
-		else
-			LOG_MSG("[redis] connect fail: out of memory\n");
-		goto err_return;
-	}
-
-	/* SUBSCRIBE 전용 연결도 파드의 Redis 연결 수명에 맞춰 준비한다. */
-	if (redis_pubsub_init(str_host, i_port) != ZT_RC_OK)
-		goto err_return;
-
-	return ZT_RC_OK;
-
-err_return:
-	redis_disconnect();
-
-	return ZT_RC_REDIS;
+	return redis_cmd_connect();
 }
 
+/* Returns a live command connection, reconnecting if the previous one broke */
 redisContext *redis_get_ctx(void)
 {
+	if (g_redis_ctx != NULL && g_redis_ctx->err == 0)
+		return g_redis_ctx;
+
+	if (g_redis_ctx != NULL)
+		LOG_MSG("[redis] connection lost: %s\n", g_redis_ctx->errstr);
+
+	/* Throttle retries so a Redis outage does not stall every request */
+	if (g_redis_fail_at != 0 && time(NULL) - g_redis_fail_at < REDIS_RETRY_SEC)
+		return NULL;
+
+	if (redis_cmd_connect() != ZT_RC_OK)
+		return NULL;
+
 	return g_redis_ctx;
+}
+
+/* redisCommand with one retry on a broken connection */
+redisReply *redis_cmd(const char *fmt, ...)
+{
+	redisReply *reply = NULL;
+	va_list ap;
+
+	for (int attempt = 0; attempt < 2; attempt++) {
+		redisContext *ctx = redis_get_ctx();
+
+		if (ctx == NULL)
+			return NULL;
+
+		va_start(ap, fmt);
+		reply = redisvCommand(ctx, fmt, ap);
+		va_end(ap);
+
+		if (reply != NULL)
+			return reply;
+
+		LOG_MSG("[redis] command fail: %s\n", ctx->errstr);
+	}
+
+	return NULL;
 }
 
 void redis_disconnect(void)
@@ -92,7 +114,7 @@ int redis_user_save(const user_t *user)
 	char str_mdn_key[KEY_MAX_LEN];
 	char str_created[CREATED_MAX_LEN];
 
-	if (g_redis_ctx == NULL || user == NULL || user->user_id[0] == '\0' ||
+	if (redis_get_ctx() == NULL || user == NULL || user->user_id[0] == '\0' ||
 	    user->mdn[0] == '\0')
 		return ZT_RC_ARG_INVALID;
 
@@ -100,7 +122,7 @@ int redis_user_save(const user_t *user)
 	snprintf(str_mdn_key, sizeof(str_mdn_key), MDN_KEY_FMT, user->mdn);
 	snprintf(str_created, sizeof(str_created), "%ld", (long)time(NULL));
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_USER_SAVE_CMD, str_key, user->name,
+	pt_reply = redis_cmd(REDIS_USER_SAVE_CMD, str_key, user->name,
 				user->password, user->mdn, str_created);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
 		if (pt_reply)
@@ -109,7 +131,7 @@ int redis_user_save(const user_t *user)
 	}
 	freeReplyObject(pt_reply);
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_MDN_SAVE_CMD, str_mdn_key, user->user_id);
+	pt_reply = redis_cmd(REDIS_MDN_SAVE_CMD, str_mdn_key, user->user_id);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
 		if (pt_reply)
 			freeReplyObject(pt_reply);
@@ -128,13 +150,13 @@ int redis_user_get(const char *user_id, user_t *out_user)
 	redisReply *pt_reply = NULL;
 	char str_key[KEY_MAX_LEN];
 
-	if (g_redis_ctx == NULL || user_id == NULL || out_user == NULL)
+	if (redis_get_ctx() == NULL || user_id == NULL || out_user == NULL)
 		return ZT_RC_ARG_INVALID;
 
 	memset(out_user, 0, sizeof(*out_user));
 	snprintf(str_key, sizeof(str_key), USER_KEY_FMT, user_id);
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_USER_GET_CMD, str_key);
+	pt_reply = redis_cmd(REDIS_USER_GET_CMD, str_key);
 
 	/* reply error */
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
@@ -169,14 +191,14 @@ int redis_user_is_friend(const char *user_id, const char *friend_id)
 	char str_key[KEY_MAX_LEN];
 	int is_friend = -1;
 
-	if (g_redis_ctx == NULL || user_id == NULL || friend_id == NULL)
+	if (redis_get_ctx() == NULL || user_id == NULL || friend_id == NULL)
 		return -1;
 
 	if (!strcmp(user_id, friend_id))
 		return 1;
 
 	snprintf(str_key, sizeof(str_key), FRIEND_KEY_FMT, user_id);
-	pt_reply = redisCommand(g_redis_ctx, REDIS_IS_FRIEND_CMD, str_key, friend_id);
+	pt_reply = redis_cmd(REDIS_IS_FRIEND_CMD, str_key, friend_id);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR)
 		goto done;
 
@@ -194,13 +216,13 @@ int redis_friend_list(const char *user_id, friend_t *out_friends, size_t max_fri
 	char str_key[KEY_MAX_LEN];
 	size_t count = 0;
 
-	if (g_redis_ctx == NULL || user_id == NULL || out_friends == NULL || max_friends == 0)
+	if (redis_get_ctx() == NULL || user_id == NULL || out_friends == NULL || max_friends == 0)
 		return ZT_RC_ARG_INVALID;
 
 	memset(out_friends, 0, sizeof(*out_friends) * max_friends);
 	snprintf(str_key, sizeof(str_key), FRIEND_KEY_FMT, user_id);
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_FRIEND_LIST_CMD, str_key);
+	pt_reply = redis_cmd(REDIS_FRIEND_LIST_CMD, str_key);
 
 	/* reply error */
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
@@ -245,7 +267,7 @@ int redis_room_save(const room_t *room)
 	int exists;
 	int rc;
 
-	if (g_redis_ctx == NULL || room == NULL || room->room_id[0] == '\0' ||
+	if (redis_get_ctx() == NULL || room == NULL || room->room_id[0] == '\0' ||
 	    room->creator_id[0] == '\0')
 		return ZT_RC_ARG_INVALID;
 
@@ -258,7 +280,7 @@ int redis_room_save(const room_t *room)
 
 	snprintf(str_created, sizeof(str_created), "%ld", (long)time(NULL));
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_ROOM_SAVE_CMD, str_key, room->password,
+	pt_reply = redis_cmd(REDIS_ROOM_SAVE_CMD, str_key, room->password,
 				str_created, room->creator_id, room->room_type, room->members,
 				room->channel_id);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
@@ -288,13 +310,13 @@ int redis_room_get(const char *room_id, room_t *out_room)
 	redisReply *pt_reply = NULL;
 	char str_key[KEY_MAX_LEN];
 
-	if (g_redis_ctx == NULL || room_id == NULL || out_room == NULL)
+	if (redis_get_ctx() == NULL || room_id == NULL || out_room == NULL)
 		return ZT_RC_ARG_INVALID;
 
 	memset(out_room, 0, sizeof(*out_room));
 	snprintf(str_key, sizeof(str_key), ROOM_KEY_FMT, room_id);
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_ROOM_GET_CMD, str_key);
+	pt_reply = redis_cmd(REDIS_ROOM_GET_CMD, str_key);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
 		if (pt_reply)
 			freeReplyObject(pt_reply);
@@ -338,13 +360,13 @@ int redis_room_list(room_t *out_rooms, size_t max_rooms)
 	size_t count = 0;
 	char cursor[32] = "0";
 
-	if (g_redis_ctx == NULL || out_rooms == NULL || max_rooms == 0)
+	if (redis_get_ctx() == NULL || out_rooms == NULL || max_rooms == 0)
 		return ZT_RC_ARG_INVALID;
 
 	memset(out_rooms, 0, sizeof(*out_rooms) * max_rooms);
 
 	do {
-		pt_reply = redisCommand(g_redis_ctx, REDIS_ROOM_LIST_CMD, cursor);
+		pt_reply = redis_cmd(REDIS_ROOM_LIST_CMD, cursor);
 		
 		/* reply error  */
 		if (pt_reply == NULL || pt_reply->type != REDIS_REPLY_ARRAY || pt_reply->elements < 2) {
@@ -391,7 +413,7 @@ int redis_room_invite(const char *room_id, const char *user_id, const char *memb
 	room_t t_room = {0};
 	int rc;
 
-	if (g_redis_ctx == NULL || room_id == NULL || user_id == NULL || members == NULL)
+	if (redis_get_ctx() == NULL || room_id == NULL || user_id == NULL || members == NULL)
 		return ZT_RC_ARG_INVALID;
 
 	rc = redis_room_get(room_id, &t_room);
@@ -409,15 +431,43 @@ int redis_room_invite(const char *room_id, const char *user_id, const char *memb
 /*--------------------------------------------------------------------------
  *   LOCAL FUNCTION
  *-------------------------------------------------------------------------*/
+static int redis_cmd_connect(void)
+{
+	struct timeval tv = { REDIS_TIMEOUT_SEC, 0 };
+
+	if (g_redis_ctx != NULL) {
+		redisFree(g_redis_ctx);
+		g_redis_ctx = NULL;
+	}
+
+	g_redis_ctx = redisConnectWithTimeout(g_redis_host, g_redis_port, tv);
+	if (g_redis_ctx == NULL || g_redis_ctx->err) {
+		LOG_MSG("[redis] connect fail %s:%d: %s\n", g_redis_host, g_redis_port,
+			g_redis_ctx ? g_redis_ctx->errstr : "out of memory");
+		if (g_redis_ctx) {
+			redisFree(g_redis_ctx);
+			g_redis_ctx = NULL;
+		}
+		g_redis_fail_at = time(NULL);
+		return ZT_RC_REDIS;
+	}
+
+	/* Bound each command so a hung Redis cannot block the event loop forever */
+	redisSetTimeout(g_redis_ctx, tv);
+	g_redis_fail_at = 0;
+	LOG_MSG("[redis] connected %s:%d\n", g_redis_host, g_redis_port);
+	return ZT_RC_OK;
+}
+
 static int redis_exists_key(const char *str_key)
 {
 	redisReply *pt_reply = NULL;
 	int exists = -1;
 
-	if (g_redis_ctx == NULL || str_key == NULL)
+	if (redis_get_ctx() == NULL || str_key == NULL)
 		return -1;
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_EXISTS_CMD, str_key);
+	pt_reply = redis_cmd(REDIS_EXISTS_CMD, str_key);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR)
 		goto done;
 
@@ -462,7 +512,7 @@ static int redis_add_room_member(const char *room_id, const char *user_id)
 	snprintf(str_member_key, sizeof(str_member_key), ROOM_MEMBERS_KEY_FMT, room_id);
 	snprintf(str_user_rooms_key, sizeof(str_user_rooms_key), USER_ROOMS_KEY_FMT, user_id);
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_ROOM_MEMBER_ADD_CMD, str_member_key, user_id);
+	pt_reply = redis_cmd(REDIS_ROOM_MEMBER_ADD_CMD, str_member_key, user_id);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
 		if (pt_reply)
 			freeReplyObject(pt_reply);
@@ -470,7 +520,7 @@ static int redis_add_room_member(const char *room_id, const char *user_id)
 	}
 	freeReplyObject(pt_reply);
 
-	pt_reply = redisCommand(g_redis_ctx, REDIS_USER_ROOM_ADD_CMD, str_user_rooms_key, room_id);
+	pt_reply = redis_cmd(REDIS_USER_ROOM_ADD_CMD, str_user_rooms_key, room_id);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
 		if (pt_reply)
 			freeReplyObject(pt_reply);

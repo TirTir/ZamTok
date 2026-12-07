@@ -31,7 +31,7 @@ int main( int argc, char **argv )
 		LOG_MSG("[INFO] Redis: %s:%d\n", redis_host, redis_port);
 		rc = redis_connect(redis_host, redis_port);
 		if ( rc != 0 )
-			LOG_MSG("[WARN] Redis connect fail (join/login will fail)\n");
+			LOG_MSG("[WARN] Redis connect fail (will retry on each request)\n");
 		else
 			LOG_MSG("[INFO] Redis connected\n");
 	}

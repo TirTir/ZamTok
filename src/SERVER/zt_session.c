@@ -50,7 +50,7 @@ int session_create(const char *user_id, char *out_token, size_t out_size)
 	out_token[SESSION_TOKEN_LEN] = '\0';
 
 	snprintf(key, sizeof(key), SESSION_KEY_FMT, out_token);
-	reply = redisCommand(ctx, "SET %s %s EX %d", key, user_id, SESSION_TTL_SEC);
+	reply = redis_cmd("SET %s %s EX %d", key, user_id, SESSION_TTL_SEC);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR) {
 		if (reply)
 			freeReplyObject(reply);
@@ -80,7 +80,7 @@ int session_get_user(const char *token, char *out_user_id, size_t out_size)
 		return ZT_RC_REDIS;
 
 	snprintf(key, sizeof(key), SESSION_KEY_FMT, token);
-	reply = redisCommand(ctx, "GET %s", key);
+	reply = redis_cmd("GET %s", key);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR) {
 		if (reply)
 			freeReplyObject(reply);
@@ -96,7 +96,7 @@ int session_get_user(const char *token, char *out_user_id, size_t out_size)
 
 	if (rc == ZT_RC_OK) {
 		/* sliding expiration */
-		reply = redisCommand(ctx, "EXPIRE %s %d", key, SESSION_TTL_SEC);
+		reply = redis_cmd("EXPIRE %s %d", key, SESSION_TTL_SEC);
 		if (reply)
 			freeReplyObject(reply);
 	}

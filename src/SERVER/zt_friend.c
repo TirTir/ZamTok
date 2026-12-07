@@ -27,7 +27,7 @@ static int friend_user_by_mdn(const char *mdn, char *user_id, size_t size)
 		return -1;
 
 	snprintf(key, sizeof(key), MDN_KEY_FMT, mdn);
-	reply = redisCommand(ctx, "GET %s", key);
+	reply = redis_cmd("GET %s", key);
 	if (reply == NULL)
 		return -1;
 
@@ -156,7 +156,7 @@ int http_add_friend(int sock_fd, const char *buf, req_t *request)
 		return msg_respond(sock_fd, request, HTTP_CONFLICT, ZT_ERR_ALREADY_FRIEND, NULL);
 
 	snprintf(key, sizeof(key), FRIEND_KEY_FMT, me);
-	reply = redisCommand(redis_get_ctx(), "SADD %s %s", key, target.user_id);
+	reply = redis_cmd("SADD %s %s", key, target.user_id);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR) {
 		if (reply)
 			freeReplyObject(reply);

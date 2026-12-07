@@ -9,7 +9,10 @@ typedef struct sub_request {
 } sub_request_t;
 
 typedef struct {
-	redisContext *redis;
+	redisContext *redis;            /* owned by the listener thread */
+	char host[256];
+	int port;
+	sub_request_t *subscribed;      /* channels to restore after reconnect */
 	pthread_t thread;
 	pthread_mutex_t mutex;
 	int wake_pipe[2];
@@ -44,10 +47,31 @@ static void pubsub_free_requests(sub_request_t *request)
 	}
 }
 
+static bool pubsub_is_subscribed(const sub_request_t *req)
+{
+	for (const sub_request_t *n = g_pubsub.subscribed; n != NULL; n = n->next) {
+		if (n->channel_len == req->channel_len &&
+		    memcmp(n->channel, req->channel, req->channel_len) == 0)
+			return true;
+	}
+	return false;
+}
+
+static int pubsub_flush(void)
+{
+	int done = 0;
+
+	while (!done) {
+		if (redisBufferWrite(g_pubsub.redis, &done) != REDIS_OK)
+			return ZT_RC_REDIS;
+	}
+	return ZT_RC_OK;
+}
+
 static int pubsub_send_requests(void)
 {
 	sub_request_t *request;
-	int done = 0;
+	sub_request_t *next;
 
 	pthread_mutex_lock(&g_pubsub.mutex);
 	request = g_pubsub.request_head;
@@ -55,21 +79,41 @@ static int pubsub_send_requests(void)
 	g_pubsub.request_tail = NULL;
 	pthread_mutex_unlock(&g_pubsub.mutex);
 
-	for (sub_request_t *node = request; node != NULL; node = node->next) {
+	for (sub_request_t *node = request; node != NULL; node = next) {
+		next = node->next;
+
+		if (pubsub_is_subscribed(node)) {
+			free(node);
+			continue;
+		}
+
 		if (redisAppendCommand(g_pubsub.redis, "SUBSCRIBE %b", node->channel,
 				       node->channel_len) != REDIS_OK) {
-			pubsub_free_requests(request);
+			pubsub_free_requests(node);
 			return ZT_RC_REDIS;
 		}
+
+		node->next = g_pubsub.subscribed;
+		g_pubsub.subscribed = node;
 	}
 
-	pubsub_free_requests(request);
-	while (!done) {
-		if (redisBufferWrite(g_pubsub.redis, &done) != REDIS_OK)
+	return pubsub_flush();
+}
+
+static int pubsub_resubscribe(void)
+{
+	size_t count = 0;
+
+	for (sub_request_t *n = g_pubsub.subscribed; n != NULL; n = n->next) {
+		if (redisAppendCommand(g_pubsub.redis, "SUBSCRIBE %b", n->channel,
+				       n->channel_len) != REDIS_OK)
 			return ZT_RC_REDIS;
+		count++;
 	}
 
-	return ZT_RC_OK;
+	if (count > 0)
+		LOG_MSG("[redis] pubsub resubscribe %zu channels\n", count);
+	return pubsub_flush();
 }
 
 static void pubsub_dispatch(redisReply *reply)
@@ -132,50 +176,112 @@ static int pubsub_read_replies(void)
 	return ZT_RC_OK;
 }
 
+static bool pubsub_running(void)
+{
+	bool running;
+
+	pthread_mutex_lock(&g_pubsub.mutex);
+	running = g_pubsub.running;
+	pthread_mutex_unlock(&g_pubsub.mutex);
+	return running;
+}
+
+static void pubsub_drain_wake(void)
+{
+	char wake_buf[64];
+
+	while (read(g_pubsub.wake_pipe[0], wake_buf, sizeof(wake_buf)) > 0)
+		;
+}
+
+static void pubsub_drop(void)
+{
+	if (g_pubsub.redis != NULL) {
+		redisFree(g_pubsub.redis);
+		g_pubsub.redis = NULL;
+	}
+}
+
+static int pubsub_connect(void)
+{
+	struct timeval tv = { REDIS_TIMEOUT_SEC, 0 };
+
+	g_pubsub.redis = redisConnectWithTimeout(g_pubsub.host, g_pubsub.port, tv);
+	if (g_pubsub.redis == NULL || g_pubsub.redis->err) {
+		LOG_MSG("[redis] pubsub connect fail %s:%d: %s\n", g_pubsub.host, g_pubsub.port,
+			g_pubsub.redis ? g_pubsub.redis->errstr : "out of memory");
+		pubsub_drop();
+		return ZT_RC_REDIS;
+	}
+
+	/* Pending requests are flushed right after the resubscribe */
+	if (pubsub_resubscribe() != ZT_RC_OK || pubsub_send_requests() != ZT_RC_OK) {
+		pubsub_drop();
+		return ZT_RC_REDIS;
+	}
+
+	LOG_MSG("[redis] pubsub connected %s:%d\n", g_pubsub.host, g_pubsub.port);
+	return ZT_RC_OK;
+}
+
+/* Sleeps up to timeout_ms, waking early on deinit or new subscribe requests */
+static void pubsub_wait(int timeout_ms)
+{
+	struct pollfd fd = { .fd = g_pubsub.wake_pipe[0], .events = POLLIN };
+
+	if (poll(&fd, 1, timeout_ms) > 0)
+		pubsub_drain_wake();
+}
+
 static void *pubsub_listener(void *arg)
 {
 	struct pollfd fds[2];
-	char wake_buf[64];
 
 	(void)arg;
-	fds[0].fd = g_pubsub.redis->fd;
-	fds[0].events = POLLIN;
-	fds[1].fd = g_pubsub.wake_pipe[0];
-	fds[1].events = POLLIN;
 
-	for (;;) {
+	while (pubsub_running()) {
+		if (g_pubsub.redis == NULL && pubsub_connect() != ZT_RC_OK) {
+			pubsub_wait(REDIS_RETRY_SEC * 1000);
+			continue;
+		}
+
+		fds[0].fd = g_pubsub.redis->fd;
+		fds[0].events = POLLIN;
+		fds[1].fd = g_pubsub.wake_pipe[0];
+		fds[1].events = POLLIN;
+
 		int rc = poll(fds, 2, -1);
 		if (rc < 0) {
 			if (errno == EINTR)
 				continue;
+			LOG_MSG("[redis] pubsub poll fail: %s\n", strerror(errno));
 			break;
 		}
 
-		pthread_mutex_lock(&g_pubsub.mutex);
-		bool running = g_pubsub.running;
-		pthread_mutex_unlock(&g_pubsub.mutex);
-		if (!running)
+		if (!pubsub_running())
 			break;
 
 		if (fds[1].revents & POLLIN) {
-			while (read(g_pubsub.wake_pipe[0], wake_buf, sizeof(wake_buf)) > 0)
-				;
+			pubsub_drain_wake();
 			if (pubsub_send_requests() != ZT_RC_OK)
-				break;
+				goto lost;
 		}
 
 		if (fds[0].revents & POLLIN) {
 			if (pubsub_read_replies() != ZT_RC_OK)
-				break;
+				goto lost;
+		} else if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+			goto lost;
 		}
+		continue;
 
-		if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL))
-			break;
+lost:
+		LOG_MSG("[redis] pubsub connection lost: %s, reconnecting\n",
+			g_pubsub.redis->errstr[0] ? g_pubsub.redis->errstr : "closed");
+		pubsub_drop();
 	}
 
-	pthread_mutex_lock(&g_pubsub.mutex);
-	g_pubsub.running = false;
-	pthread_mutex_unlock(&g_pubsub.mutex);
+	pubsub_drop();
 	LOG_MSG("[redis] pubsub listener stopped\n");
 	return NULL;
 }
@@ -222,14 +328,8 @@ int redis_pubsub_init(const char *host, int port)
 {
 	redis_pubsub_deinit();
 
-	if (host == NULL)
-		host = "127.0.0.1";
-	if (port <= 0)
-		port = 6379;
-
-	g_pubsub.redis = redisConnect(host, port);
-	if (g_pubsub.redis == NULL || g_pubsub.redis->err)
-		goto error;
+	snprintf(g_pubsub.host, sizeof(g_pubsub.host), "%s", host ? host : "127.0.0.1");
+	g_pubsub.port = port > 0 ? port : 6379;
 
 	if (pipe(g_pubsub.wake_pipe) < 0)
 		goto error;
@@ -247,8 +347,7 @@ int redis_pubsub_init(const char *host, int port)
 	return ZT_RC_OK;
 
 error:
-	if (g_pubsub.redis != NULL && g_pubsub.redis->err)
-		LOG_MSG("[redis] pubsub init fail: %s\n", g_pubsub.redis->errstr);
+	LOG_MSG("[redis] pubsub init fail: %s\n", strerror(errno));
 	redis_pubsub_deinit();
 	return ZT_RC_REDIS;
 }
@@ -276,6 +375,9 @@ void redis_pubsub_deinit(void)
 		redisFree(g_pubsub.redis);
 		g_pubsub.redis = NULL;
 	}
+
+	pubsub_free_requests(g_pubsub.subscribed);
+	g_pubsub.subscribed = NULL;
 
 	pthread_mutex_lock(&g_pubsub.mutex);
 	pubsub_free_requests(g_pubsub.request_head);

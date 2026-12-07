@@ -326,6 +326,52 @@ static long hdl_content_length(const char *buf, size_t header_len)
 	return 0;
 }
 
+/* Logs the request with every "password" JSON value replaced by *** */
+static void hdl_log_request(const char *buf)
+{
+	char masked[BUF_MAX_LEN];
+	size_t out = 0;
+	const char *p = buf;
+	const char *key;
+
+	while ((key = strstr(p, PASSWORD_KEY)) != NULL && out < sizeof(masked) - 1) {
+		const char *v = key + strlen(PASSWORD_KEY);
+		size_t n;
+
+		while (*v == ' ' || *v == '\t' || *v == ':')
+			v++;
+		if (*v != '"') {
+			v = key + strlen(PASSWORD_KEY);
+			n = (size_t)(v - p);
+			if (n > sizeof(masked) - 1 - out)
+				n = sizeof(masked) - 1 - out;
+			memcpy(masked + out, p, n);
+			out += n;
+			p = v;
+			continue;
+		}
+
+		n = (size_t)(v + 1 - p);
+		if (n > sizeof(masked) - 1 - out)
+			n = sizeof(masked) - 1 - out;
+		memcpy(masked + out, p, n);
+		out += n;
+		out += (size_t)snprintf(masked + out, sizeof(masked) - out, "***");
+		if (out >= sizeof(masked))
+			out = sizeof(masked) - 1;
+
+		/* Skip the original value up to its closing quote */
+		for (v++; *v != '\0' && *v != '"'; v++) {
+			if (*v == '\\' && v[1] != '\0')
+				v++;
+		}
+		p = v;
+	}
+
+	snprintf(masked + out, sizeof(masked) - out, "%s", p);
+	LOG_MSG("%s\n", masked);
+}
+
 static int hdl_dispatch(int client_fd, char *read_buf)
 {
 	req_t request = {0};
@@ -335,7 +381,7 @@ static int hdl_dispatch(int client_fd, char *read_buf)
 	int rc;
 
 	LOG_FMT_CENTER("hdl_socket_request");
-	LOG_MSG("%s\n", read_buf);
+	hdl_log_request(read_buf);
 
 	snprintf(request.str_body, sizeof(request.str_body), "%s", read_buf);
 	snprintf(parse_buf, sizeof(parse_buf), "%s", read_buf);

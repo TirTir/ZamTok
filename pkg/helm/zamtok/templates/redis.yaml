@@ -12,7 +12,7 @@ metadata:
     version: R1.0.0
 spec:
   serviceName: data3-redis
-  replicas: {{ $c.replica }}
+  replicas: 1
   selector:
     matchLabels:
       vendor: data3
@@ -30,13 +30,27 @@ spec:
         - name: redis
           image: "{{ $g.image.registry }}/{{ $c.image.repository }}:{{ $c.image.tag | default $g.image.tag }}"
           imagePullPolicy: {{ $c.image.pullPolicy | default $g.image.pullPolicy }}
-          # No PVC yet: disable RDB snapshots (/data is not writable as non-root)
-          args: ["redis-server", "--save", ""]
+          args: ["redis-server", "--appendonly", "yes"]
           ports:
             - name: redis
-              containerPort: {{ $c.port }}
+              containerPort: 6379
+          volumeMounts:
+            - name: redis-data
+              mountPath: /data
           resources:
             {{- toYaml $c.resources | nindent 12 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- with $c.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $c.persistence.size }}
 ---
 apiVersion: v1
 kind: Service
@@ -54,5 +68,5 @@ spec:
     app: data3-redis
   ports:
     - name: redis
-      port: {{ $c.port }}
+      port: 6379
       targetPort: redis

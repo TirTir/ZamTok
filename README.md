@@ -247,7 +247,7 @@ Redis는 공식 이미지(`redis:7-alpine`)를 그대로 씁니다.
 
 | 템플릿 | 리소스 | 포트 |
 |---|---|---|
-| `redis.yaml` | `data3-redis` StatefulSet, Service | 6379 |
+| `redis.yaml` | `data3-redis` StatefulSet, PVC, Service | 6379 |
 | `server.yaml` | `data3-server` Deployment, Service | 9000 |
 | `web.yaml` | `data3-web` Deployment, Service | 8080 |
 
@@ -268,7 +268,9 @@ helm upgrade zamtok pkg/helm/zamtok -n <namespace> --set global.image.tag=<커�
 
 ### OpenShift에서 주의할 점
 
-- 컨테이너가 임의의 비루트 UID로 실행됩니다. 그래서 web은 비루트용 nginx 이미지를 쓰고 8080 포트로 받습니다. Redis는 `/data`에 쓸 수 없어서 RDB 저장을 꺼 두었습니다(`--save ""`).
+- 컨테이너가 임의의 비루트 UID로 실행됩니다. 그래서 web은 비루트용 nginx 이미지를 쓰고 8080 포트로 받습니다.
+- Redis는 PVC(`redis-data`, 기본 1Gi)를 `/data`에 마운트하고 AOF(`--appendonly yes`)로 기록합니다. 파드가 다시 떠도 데이터가 남습니다. 크기와 StorageClass는 `values.yaml`의 `redis.persistence`에서 정하며, `storageClass`가 비어 있으면 클러스터 기본값을 씁니다.
+- StatefulSet의 `volumeClaimTemplates`는 나중에 바꿀 수 없습니다. 크기를 바꾸려면 StatefulSet을 지우고 다시 설치해야 합니다. PVC는 `helm uninstall`로 지워지지 않으므로, 데이터를 완전히 지우려면 `kubectl delete pvc redis-data-data3-redis-0`을 따로 실행합니다.
 - nginx는 노드 CPU 수가 아니라 컨테이너 CPU limit을 기준으로 워커 수를 정합니다(`NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE=1`). 이 설정이 없으면 CPU가 많은 노드에서 워커가 수백 개 떠서 메모리 limit을 넘습니다.
 
 ### 접속
@@ -296,6 +298,5 @@ oc annotate route data3-web -n <namespace> haproxy.router.openshift.io/timeout=1
 - [x] WebSocket 실시간 수신
 - [x] 친구 검색 및 추가
 - [x] Helm 차트 (redis, server, web)
-- [x] Redis StatefulSet
-- [ ] Redis 영속화 (PVC + AOF)
+- [x] Redis StatefulSet, 영속화 (PVC + AOF)
 - [ ] web 외부 노출 (OpenShift Route를 차트에 추가)

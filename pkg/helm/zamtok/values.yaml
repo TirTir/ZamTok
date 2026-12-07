@@ -34,7 +34,7 @@ server:
 
 web:
   replica: 1
-  port: 80
+  port: 8080
   serviceType: ClusterIP
   image:
     repository: tirtir0827/zamtok-web

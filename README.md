@@ -5,13 +5,13 @@ C로 만든 epoll 기반 채팅 서버와 웹 클라이언트입니다. Redis에
 ## 구조
 
 ```
-브라우저 ──HTTP──▶ C 서버 (:9000) ──▶ Redis
-                   ├─ 정적 파일 (웹 UI)
-                   ├─ REST API
-                   └─ WebSocket (/ws)
+브라우저 ──▶ web (nginx :8080) ──/api/──▶ server (C :9000) ──▶ Redis (:6379)
+              └─ 정적 파일 (웹 UI)          ├─ REST API
+                                            └─ WebSocket (/ws)
 ```
 
-- nginx 없이 C 서버 하나가 웹 UI, REST API, WebSocket을 같은 포트로 제공합니다. 같은 출처에서 동작하므로 CORS 설정이 필요 없습니다.
+- web(nginx)이 웹 UI를 제공하고, `/api/`로 들어온 요청은 접두사를 떼고 server로 넘깁니다. WebSocket(`/api/ws`)도 같은 경로로 프록시합니다. 브라우저 입장에서는 출처가 하나라 CORS 설정이 필요 없습니다.
+- server는 `/api` 접두사가 붙은 요청도 그대로 처리하므로, nginx 없이 단독으로 실행해도 웹 UI가 동작합니다(로컬 실행 참고).
 - 로그인하면 `session_id`를 발급합니다(Redis `session:<token>`, TTL 24시간, 요청할 때마다 연장).
 - 메시지는 `room_msgs:<room_id>`에 최근 200개를 보관하고, `PUBLISH room:<room_id>`로 브로드캐스트합니다.
 - 서버는 WebSocket 연결마다 사용자와 참여 중인 방을 기억하고, Redis Pub/Sub(`room:<id>`, `user:<id>`)으로 받은 이벤트를 해당 연결에 푸시합니다. 초대나 방 생성은 `user:<id>` 채널로 알립니다.
@@ -179,17 +179,17 @@ Access Token과 Refresh Token은 OpenSSL에서 제공하는 `RAND_bytes()`를 �
 | `src/SERVER/` | C 서버 (epoll, HTTP 파서, Redis 연동) |
 | `src/CLIENT/` | C 터미널 클라이언트 (K8s 테스트용) |
 | `src/WEB/public/` | 웹 클라이언트 (Vanilla JS) |
+| `src/WEB/nginx/` | web 이미지의 nginx 설정 템플릿 (`/api/` 프록시) |
 | `src/common/` | 서버와 클라이언트가 함께 쓰는 헤더 |
-| `src/release/` | Dockerfile (`Dockerfile-server`, `Dockerfile-client`), 빌드 결과물 |
-| `pkg/K8S/` | Kubernetes 매니페스트 |
-| `pkg/scripts/` | 컨테이너 초기화 스크립트 |
+| `src/release/` | Dockerfile (`Dockerfile-server`, `Dockerfile-web`, `Dockerfile-client`), 빌드 결과물 |
+| `pkg/helm/zamtok/` | Helm 차트 (redis, server, web) |
 | `prototype/csharp/` | 초기 C# WinForms 프로토타입 (보관용, 현재 사용 안 함) |
 
 ## 로컬 실행
 
-필요한 것: `gcc`, `make`, `libhiredis-dev`, Docker(Redis용)
+필요한 것: `gcc`, `make`, `libhiredis-dev`, Docker 또는 Podman(Redis용)
 
-Redis를 띄웁니다.
+Redis를 띄웁니다. Podman이면 `docker`를 `podman`으로 바꿔 실행합니다.
 ```bash
 docker run -d --name zt-redis -p 6379:6379 redis:7-alpine
 ```
@@ -205,11 +205,13 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 |---|---|---|
 | `REDIS_HOST` | `127.0.0.1` | Redis 주소 |
 | `REDIS_PORT` | `6379` | Redis 포트 |
-| `ZT_WEB_ROOT` | - | 웹 파일 경로. 없으면 웹 UI를 제공하지 않습니다 |
+| `ZT_WEB_ROOT` | - | 웹 파일 경로. 없으면 웹 UI를 제공하지 않습니다. 로컬 실행용이며, 배포에서는 web(nginx)이 제공합니다 |
 
 친구는 화면 왼쪽의 **전화번호로 친구 찾기**에서 추가합니다. 친구 관계는 단방향이라, 서로 방에 초대하려면 양쪽에서 각각 추가해야 합니다.
 
 ## API
+
+배포 환경에서는 모든 경로 앞에 `/api`가 붙습니다(예: `/api/login`). server는 두 형태를 모두 받습니다.
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
@@ -227,33 +229,63 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | POST | `/friend` | 친구 추가 (`session_id`, `mdn`), 단방향 |
 | GET | `/ws?session_id=` | WebSocket 연결. `message`, `invite`, `room` 이벤트 수신 |
 
-## 배포 (CI/CD, Kubernetes)
+## 배포 (CI/CD, Helm)
+
+### 이미지
 
 `main`에 push하면 GitHub Actions(`.github/workflows/main.yml`)가 `src/release/Dockerfile-*`로 이미지를 빌드해 Docker Hub에 올립니다. PR에서는 빌드만 하고 이미지는 올리지 않습니다.
 
-| 이미지 | 태그 |
-|---|---|
-| `zamtok-server` | `latest`, `<커밋 SHA>` |
-| `zamtok-client` | `latest`, `<커밋 SHA>` |
+| 이미지 | 베이스 | 태그 |
+|---|---|---|
+| `zamtok-server` | `rockylinux:9` (이미지 안에서 빌드) | `latest`, `<커밋 SHA>` |
+| `zamtok-web` | `nginxinc/nginx-unprivileged:1.27-alpine` | `latest`, `<커밋 SHA>` |
+| `zamtok-client` | `rockylinux:9` | `latest`, `<커밋 SHA>` |
 
-K8s는 `latest`를 받습니다. 이전 버전으로 되돌릴 때는 매니페스트의 이미지 태그를 해당 커밋 SHA로 바꿔서 배포합니다.
+Redis는 공식 이미지(`redis:7-alpine`)를 그대로 씁니다.
 
+### Helm 차트 (`pkg/helm/zamtok/`)
+
+| 템플릿 | 리소스 | 포트 |
+|---|---|---|
+| `redis.yaml` | `data3-redis` StatefulSet, Service | 6379 |
+| `server.yaml` | `data3-server` Deployment, Service | 9000 |
+| `web.yaml` | `data3-web` Deployment, Service | 8080 |
+
+배포마다 달라지는 값(이미지 태그, replica, 포트, 리소스)은 `values.yaml`에 있습니다. 이미지 태그는 기본이 `latest`이고, 이전 버전으로 되돌릴 때는 커밋 SHA를 지정합니다.
+
+처음 설치할 때는 `install`을 씁니다.
 ```bash
-kubectl apply -f pkg/K8S/
+helm install zamtok pkg/helm/zamtok -n <namespace>
+```
+차트나 값을 바꾼 뒤에는 `upgrade`를 씁니다.
+```bash
+helm upgrade zamtok pkg/helm/zamtok -n <namespace>
+```
+특정 버전으로 되돌릴 때는 태그를 지정합니다.
+```bash
+helm upgrade zamtok pkg/helm/zamtok -n <namespace> --set global.image.tag=<커밋 SHA>
+```
+
+### OpenShift에서 주의할 점
+
+- 컨테이너가 임의의 비루트 UID로 실행됩니다. 그래서 web은 비루트용 nginx 이미지를 쓰고 8080 포트로 받습니다. Redis는 `/data`에 쓸 수 없어서 RDB 저장을 꺼 두었습니다(`--save ""`).
+- nginx는 노드 CPU 수가 아니라 컨테이너 CPU limit을 기준으로 워커 수를 정합니다(`NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE=1`). 이 설정이 없으면 CPU가 많은 노드에서 워커가 수백 개 떠서 메모리 limit을 넘습니다.
+
+### 접속
+
+Service는 모두 `ClusterIP`입니다. 브라우저로는 web만 접속하면 되고, server와 redis는 외부에 노출하지 않습니다.
+
+빠르게 확인할 때는 port-forward를 씁니다.
+```bash
+kubectl port-forward -n <namespace> svc/data3-web 8080:8080
+```
+그다음 http://localhost:8080 을 엽니다. 외부에 계속 열어 두려면 OpenShift Route를 만듭니다. WebSocket이 끊기지 않도록 라우터 타임아웃을 늘려야 합니다.
+```bash
+oc expose svc/data3-web -n <namespace>
 ```
 ```bash
-kubectl rollout restart deploy/test-server
+oc annotate route data3-web -n <namespace> haproxy.router.openshift.io/timeout=1h
 ```
-
-배포한 뒤 http://localhost:30090 (NodePort)으로 접속합니다.
-
-| 리소스 | 내용 |
-|---|---|
-| `server.yaml` | 서버 Deployment, NodePort 30090 Service |
-| `client.yaml` | C 터미널 클라이언트 StatefulSet (2개) |
-| `db.yaml` | Redis Pod, Service |
-| `configmap.yaml` | Redis 주소, 서버 시작 스크립트 |
-| `pvc-log.yaml` | 서버 로그용 PVC |
 
 ## 진행 상황
 
@@ -263,4 +295,7 @@ kubectl rollout restart deploy/test-server
 - [x] 웹 클라이언트
 - [x] WebSocket 실시간 수신
 - [x] 친구 검색 및 추가
-- [ ] Redis 영속화 (StatefulSet + PVC)
+- [x] Helm 차트 (redis, server, web)
+- [x] Redis StatefulSet
+- [ ] Redis 영속화 (PVC + AOF)
+- [ ] web 외부 노출 (OpenShift Route를 차트에 추가)

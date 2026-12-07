@@ -292,7 +292,7 @@ static void ws_load_rooms(ws_conn_t *conn)
 		return;
 
 	snprintf(key, sizeof(key), USER_ROOMS_KEY_FMT, conn->user_id);
-	reply = redisCommand(ctx, "SMEMBERS %s", key);
+	reply = redis_cmd("SMEMBERS %s", key);
 	if (reply != NULL && reply->type == REDIS_REPLY_ARRAY) {
 		for (i = 0; i < reply->elements; i++) {
 			redisReply *e = reply->element[i];
@@ -465,7 +465,7 @@ void ws_notify_user(const char *user_id, const char *type, const char *room_id, 
 	snprintf(payload, sizeof(payload), "{\"type\":\"%s\",\"room_id\":\"%s\",\"from\":\"%s\"}",
 		 type, room_id, from);
 
-	reply = redisCommand(ctx, "PUBLISH %s %s", channel, payload);
+	reply = redis_cmd("PUBLISH %s %s", channel, payload);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR)
 		LOG_MSG("[ws] notify fail: channel=%s\n", channel);
 	if (reply)

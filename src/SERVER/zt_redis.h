@@ -12,6 +12,9 @@
 #define KEY_MAX_LEN 128
 #define CREATED_MAX_LEN 32
 
+#define REDIS_TIMEOUT_SEC 2
+#define REDIS_RETRY_SEC 1
+
 int redis_connect(const char *str_host, int i_port);
 void redis_disconnect(void);
 
@@ -28,6 +31,7 @@ int redis_room_list(room_t *out_rooms, size_t max_rooms);
 int redis_room_invite(const char *room_id, const char *user_id, const char *members);
 
 redisContext *redis_get_ctx(void);
+redisReply *redis_cmd(const char *fmt, ...);
 
 int redis_sub_user(const char *user_id, size_t len);
 int redis_sub_room(const char *room_id, size_t len);

@@ -30,6 +30,8 @@ spec:
         - name: redis
           image: "{{ $g.image.registry }}/{{ $c.image.repository }}:{{ $c.image.tag | default $g.image.tag }}"
           imagePullPolicy: {{ $c.image.pullPolicy | default $g.image.pullPolicy }}
+          # No PVC yet: disable RDB snapshots (/data is not writable as non-root)
+          args: ["redis-server", "--save", ""]
           ports:
             - name: redis
               containerPort: {{ $c.port }}

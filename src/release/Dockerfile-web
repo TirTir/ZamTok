@@ -1,4 +1,5 @@
-FROM nginx:1.27-alpine
+# Runs as non-root (OpenShift assigns an arbitrary UID)
+FROM docker.io/nginxinc/nginx-unprivileged:1.27-alpine
 
 COPY WEB/public/ /usr/share/nginx/html/
 COPY WEB/nginx/default.conf.template /etc/nginx/templates/default.conf.template
@@ -6,4 +7,4 @@ COPY WEB/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 # Overridden by Helm with the server Service address.
 ENV ZT_SERVER_ADDR=zamtok-server:9000
 
-EXPOSE 80
+EXPOSE 8080

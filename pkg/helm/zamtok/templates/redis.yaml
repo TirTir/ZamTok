@@ -30,7 +30,7 @@ spec:
         - name: redis
           image: "{{ $g.image.registry }}/{{ $c.image.repository }}:{{ $c.image.tag | default $g.image.tag }}"
           imagePullPolicy: {{ $c.image.pullPolicy | default $g.image.pullPolicy }}
-          args: ["redis-server", "--appendonly", "yes"]
+          args: ["redis-server", "--appendonly", "yes", "--appendfsync", "no", "--save", ""]
           ports:
             - name: redis
               containerPort: 6379

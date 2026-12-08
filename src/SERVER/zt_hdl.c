@@ -76,6 +76,124 @@ int hdl_send_all(int client_fd, const char *buf, size_t len)
 	return ZT_RC_OK;
 }
 
+/* Values of these keys are replaced by *** in logs (JSON strings and query params) */
+static const char *const g_log_secret_keys[] = { "password", "session_id" };
+
+#define HDL_LOG_MAX_LEN 300 /* longer request/response text is clipped */
+
+typedef struct {
+	char *dst;
+	size_t size;
+	size_t len;
+} hdl_logbuf_t;
+
+static void hdl_log_put(hdl_logbuf_t *b, const char *s, size_t n)
+{
+	if (b->len + 1 >= b->size)
+		return;
+	if (n > b->size - 1 - b->len)
+		n = b->size - 1 - b->len;
+	memcpy(b->dst + b->len, s, n);
+	b->len += n;
+	b->dst[b->len] = '\0';
+}
+
+/* Length of a secret matched at src[i] up to the start of its value, 0 if none */
+static size_t hdl_log_secret_at(const char *src, size_t len, size_t i)
+{
+	size_t k;
+
+	for (k = 0; k < sizeof(g_log_secret_keys) / sizeof(g_log_secret_keys[0]); k++) {
+		const char *key = g_log_secret_keys[k];
+		size_t klen = strlen(key);
+		size_t j;
+
+		/* JSON: "key" : "value" */
+		if (src[i] == '"' && i + klen + 2 < len && !memcmp(src + i + 1, key, klen) &&
+		    src[i + 1 + klen] == '"') {
+			for (j = i + klen + 2; j < len && strchr(" \t:", src[j]); j++)
+				;
+			if (j < len && src[j] == '"')
+				return j + 1 - i;
+		}
+
+		/* Query: ?key=value or &key=value */
+		if (i > 0 && (src[i - 1] == '?' || src[i - 1] == '&') && i + klen < len &&
+		    !memcmp(src + i, key, klen) && src[i + klen] == '=')
+			return klen + 1;
+	}
+	return 0;
+}
+
+/* Masks secrets, folds newlines and clips to HDL_LOG_MAX_LEN characters */
+static void hdl_log_sanitize(char *dst, size_t size, const char *src, size_t len)
+{
+	hdl_logbuf_t b = { dst, size, 0 };
+	size_t i = 0;
+
+	dst[0] = '\0';
+	while (i < len && b.len < HDL_LOG_MAX_LEN) {
+		size_t m = hdl_log_secret_at(src, len, i);
+
+		if (m > 0) {
+			bool json = src[i] == '"';
+
+			hdl_log_put(&b, src + i, m);
+			hdl_log_put(&b, "***", 3);
+			for (i += m; i < len; i++) {
+				if (json && src[i] == '\\' && i + 1 < len) {
+					i++;
+					continue;
+				}
+				if (json ? src[i] == '"' : (src[i] == '&' || src[i] == ' '))
+					break;
+			}
+			continue;
+		}
+
+		hdl_log_put(&b, (src[i] == '\r' || src[i] == '\n') ? " " : src + i, 1);
+		i++;
+	}
+
+	if (i < len) {
+		char more[48];
+		int n = snprintf(more, sizeof(more), "...(%zu bytes)", len);
+
+		hdl_log_put(&b, more, (size_t)n);
+	}
+}
+
+/* One line per request: method, URI and body; headers are omitted */
+static void hdl_log_request(int client_fd, const char *buf)
+{
+	char joined[BUF_MAX_LEN];
+	char line[HDL_LOG_MAX_LEN + 64];
+	const char *eol = strstr(buf, "\r\n");
+	const char *hdr_end = strstr(buf, "\r\n\r\n");
+	const char *body = (hdr_end && hdr_end[4] != '\0') ? hdr_end + 4 : NULL;
+	size_t req_len = eol ? (size_t)(eol - buf) : strlen(buf);
+	const char *ver = NULL;
+	size_t i;
+	int n;
+
+	/* Drop the trailing " HTTP/1.1" */
+	for (i = 0; i < req_len; i++)
+		if (buf[i] == ' ')
+			ver = buf + i;
+	if (ver && ver != memchr(buf, ' ', req_len))
+		req_len = (size_t)(ver - buf);
+
+	n = snprintf(joined, sizeof(joined), "%.*s%s%s", (int)req_len, buf,
+		     body ? " " : "", body ? body : "");
+	if (n < 0)
+		return;
+	if ((size_t)n >= sizeof(joined))
+		n = (int)sizeof(joined) - 1;
+
+	hdl_log_sanitize(line, sizeof(line), joined, (size_t)n);
+	LOG_MSG("--> FD=%d %s\n", client_fd, line);
+}
+
 static int hdl_send_http_wire(int client_fd, res_t *response)
 {
 	char wire[HEADER_MAX_LEN + DATA_MAX_LEN + 128];
@@ -92,8 +210,13 @@ static int hdl_send_http_wire(int client_fd, res_t *response)
 	if (n < 0 || (size_t)n >= sizeof(wire))
 		return ZT_RC_ARG_INVALID;
 
-	LOG_FMT_CENTER("Send Response");
-	LOG_MSG("%s\n", wire);
+	{
+		char line[HDL_LOG_MAX_LEN + 64];
+
+		hdl_log_sanitize(line, sizeof(line), response->t_body.str_data, blen);
+		LOG_MSG("<-- FD=%d %u %s %zuB %s\n", client_fd, response->i_status_code,
+			response->str_reason, blen, line);
+	}
 
 	return hdl_send_all(client_fd, wire, (size_t)n);
 }
@@ -326,52 +449,6 @@ static long hdl_content_length(const char *buf, size_t header_len)
 	return 0;
 }
 
-/* Logs the request with every "password" JSON value replaced by *** */
-static void hdl_log_request(const char *buf)
-{
-	char masked[BUF_MAX_LEN];
-	size_t out = 0;
-	const char *p = buf;
-	const char *key;
-
-	while ((key = strstr(p, PASSWORD_KEY)) != NULL && out < sizeof(masked) - 1) {
-		const char *v = key + strlen(PASSWORD_KEY);
-		size_t n;
-
-		while (*v == ' ' || *v == '\t' || *v == ':')
-			v++;
-		if (*v != '"') {
-			v = key + strlen(PASSWORD_KEY);
-			n = (size_t)(v - p);
-			if (n > sizeof(masked) - 1 - out)
-				n = sizeof(masked) - 1 - out;
-			memcpy(masked + out, p, n);
-			out += n;
-			p = v;
-			continue;
-		}
-
-		n = (size_t)(v + 1 - p);
-		if (n > sizeof(masked) - 1 - out)
-			n = sizeof(masked) - 1 - out;
-		memcpy(masked + out, p, n);
-		out += n;
-		out += (size_t)snprintf(masked + out, sizeof(masked) - out, "***");
-		if (out >= sizeof(masked))
-			out = sizeof(masked) - 1;
-
-		/* Skip the original value up to its closing quote */
-		for (v++; *v != '\0' && *v != '"'; v++) {
-			if (*v == '\\' && v[1] != '\0')
-				v++;
-		}
-		p = v;
-	}
-
-	snprintf(masked + out, sizeof(masked) - out, "%s", p);
-	LOG_MSG("%s\n", masked);
-}
-
 static int hdl_dispatch(int client_fd, char *read_buf)
 {
 	req_t request = {0};
@@ -380,8 +457,7 @@ static int hdl_dispatch(int client_fd, char *read_buf)
 	size_t i;
 	int rc;
 
-	LOG_FMT_CENTER("hdl_socket_request");
-	hdl_log_request(read_buf);
+	hdl_log_request(client_fd, read_buf);
 
 	snprintf(request.str_body, sizeof(request.str_body), "%s", read_buf);
 	snprintf(parse_buf, sizeof(parse_buf), "%s", read_buf);

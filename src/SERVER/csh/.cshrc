@@ -1,6 +1,6 @@
 # ~/.cshrc for data3-server (HOME=/app)
 
-set path = (/app $path)
+set path = (/app/bin $path)
 
 if ($?prompt) then
     # /app is read-only under a random UID, so keep history in /tmp
@@ -9,8 +9,10 @@ if ($?prompt) then
     set savehist = 1000
     set filec
 
+    alias ls 'ls -F'
+
     if (! $?NF_VERSION) setenv NF_VERSION unknown
-    if (! $?ZT_LOG_DIR) setenv ZT_LOG_DIR /app/log/server
+    if (! $?ZT_LOG_DIR) setenv ZT_LOG_DIR /app/log
     if (! $?HOSTNAME) setenv HOSTNAME $HOST
 
     set prompt = "${HOSTNAME}:%~:%h % "

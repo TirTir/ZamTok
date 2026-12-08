@@ -206,6 +206,7 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | `REDIS_HOST` | `127.0.0.1` | Redis 주소 |
 | `REDIS_PORT` | `6379` | Redis 포트 |
 | `ZT_WEB_ROOT` | - | 웹 파일 경로. 없으면 웹 UI를 제공하지 않습니다. 로컬 실행용이며, 배포에서는 web(nginx)이 제공합니다 |
+| `ZT_LOG_DIR` | - | 로그 파일 디렉터리. 지정하면 표준 출력과 함께 `server_<호스트명>_<YYYYMMDD>.log`에도 기록합니다. 배포에서는 PVC `data3-log`의 `/app/log/server`를 씁니다 |
 
 친구는 화면 왼쪽의 **전화번호로 친구 찾기**에서 추가합니다. 친구 관계는 단방향이라, 서로 방에 초대하려면 양쪽에서 각각 추가해야 합니다.
 

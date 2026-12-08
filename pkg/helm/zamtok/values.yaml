@@ -20,8 +20,14 @@ redis:
     size: 1Gi
     storageClass: ""   # empty: cluster default
 
+log:
+  persistence:
+    size: 5Gi
+    storageClass: rook-cephfs   # must support ReadWriteMany
+
 server:
   replica: 1
+  logDir: /app/log/server
   port: 9000
   image:
     repository: tirtir0827/zamtok-server

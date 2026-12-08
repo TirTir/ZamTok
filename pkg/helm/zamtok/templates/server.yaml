@@ -35,11 +35,20 @@ spec:
               value: data3-redis
             - name: REDIS_PORT
               value: "6379"
+            - name: ZT_LOG_DIR
+              value: {{ $c.logDir | quote }}
           ports:
             - name: http
               containerPort: {{ $c.port }}
+          volumeMounts:
+            - name: log
+              mountPath: /app/log
           resources:
             {{- toYaml $c.resources | nindent 12 }}
+      volumes:
+        - name: log
+          persistentVolumeClaim:
+            claimName: data3-log
 ---
 apiVersion: v1
 kind: Service

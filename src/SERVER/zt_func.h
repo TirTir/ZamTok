@@ -38,4 +38,7 @@ int hdl_send_http_json(int client_fd, res_t *response);
 int hdl_send_all(int client_fd, const char *buf, size_t len);
 int hdl_send_error(int client_fd, int status, zt_err_code_t err_code);
 
+int log_file_init(const char *dir);
+void log_file_close(void);
+
 #endif

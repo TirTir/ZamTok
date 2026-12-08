@@ -44,6 +44,6 @@ if ($?prompt) then
     echo " VERSION    : $NF_VERSION"
     echo " LOG DIR    : $ZT_LOG_DIR  (cd log)"
     # /bin/ls: the ls alias adds -C, which would put several names on one line
-    echo " LATEST LOG : `/bin/ls -t $ZT_LOG_DIR |& head -1`"
+    echo " LATEST LOG : server/`/bin/ls -t $ZT_LOG_DIR/server |& head -1`"
     echo "=================================================="
 endif

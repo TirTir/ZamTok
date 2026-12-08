@@ -195,6 +195,45 @@ int room_members_json(const char *room_id, char *out, size_t out_size)
 	return ZT_RC_OK;
 }
 
+/*
+ * One block per message, routed to <log>/chat/ by the [chat] tag on every line:
+ *   [12:00:01.123456] ---------- room=study_alice #42 ----------
+ *   from : alice
+ *   text : hello
+ *          second line
+ */
+static void msg_log_chat(const char *room_id, const char *from, long long id, const char *text)
+{
+	char block[MSG_TEXT_MAX_LEN * 2 + 512];
+	size_t len = 0;
+	const char *p;
+	int n;
+
+#define CHAT_PUT(...) do { \
+	n = snprintf(block + len, sizeof(block) - len, __VA_ARGS__); \
+	if (n > 0) len = (len + (size_t)n < sizeof(block)) ? len + (size_t)n : sizeof(block) - 1; \
+} while (0)
+
+	CHAT_PUT("[chat] ---------- room=%s #%lld ----------\n", room_id, id);
+	CHAT_PUT("[chat] from : %s\n", from);
+	CHAT_PUT("[chat] text : ");
+	for (p = text; *p != '\0' && len + 16 < sizeof(block); p++) {
+		unsigned char c = (unsigned char)*p;
+
+		if (c == '\n')
+			CHAT_PUT("\n[chat]        ");
+		else if (c == '\r')
+			continue;
+		else
+			block[len++] = (c < 0x20 || c == 0x7f) ? ' ' : (char)c;
+	}
+	block[len] = '\0';
+	CHAT_PUT("\n[chat]\n");
+#undef CHAT_PUT
+
+	LOG_MSG("%s", block);
+}
+
 int http_send_message(int sock_fd, const char *buf, req_t *request)
 {
 	char room_id[ROOM_ID_MAX_LEN] = {0};
@@ -276,6 +315,7 @@ int http_send_message(int sock_fd, const char *buf, req_t *request)
 		freeReplyObject(reply);
 
 	LOG_MSG("[msg] room=%s from=%s id=%lld len=%zu\n", room_id, user_id, msg_id, strlen(text));
+	msg_log_chat(room_id, user_id, msg_id, text);
 
 	snprintf(data_json, sizeof(data_json), "{\"id\":%lld,\"ts\":%ld}", msg_id, ts);
 	return msg_respond(sock_fd, request, HTTP_OK, ZT_ERR_SUCCESS, data_json);

@@ -37,6 +37,7 @@
       <form id="login-form" class="stack">
         <label class="lbl">아이디 (user_id)<input class="inp" name="user_id" maxlength="15" autocomplete="username" required></label>
         <label class="lbl">비밀번호<input class="inp" name="password" type="password" maxlength="15" autocomplete="current-password" required></label>
+        <p class="form-err" role="alert" hidden></p>
         <button class="btn" type="submit">로그인</button>
       </form>
       <form id="signup-form" class="stack" hidden>
@@ -45,6 +46,7 @@
         <label class="lbl">비밀번호<input class="inp" name="password" type="password" maxlength="15" required></label>
         <label class="lbl">전화번호 (mdn)<input class="inp" name="mdn" inputmode="numeric" maxlength="15" placeholder="01012345678" required></label>
         <p class="hint">모든 항목은 최대 15자, 큰따옴표(")는 쓸 수 없습니다.</p>
+        <p class="form-err" role="alert" hidden></p>
         <button class="btn" type="submit">가입하기</button>
       </form>
     </div>

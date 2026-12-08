@@ -28,7 +28,8 @@ log:
 server:
   replica: 1
   logDir: /app/log
-  logKeepDays: 14   # delete server_*.log older than this; 0 disables
+  logKeepDays: 14   # delete log files older than this; 0 disables
+  logMaxMB: 100     # rotate to the next .<N> file past this size
   port: 9000
   image:
     repository: tirtir0827/zamtok-server

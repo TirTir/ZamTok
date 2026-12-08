@@ -11,6 +11,7 @@ const ERR_KO = {
   USER_NOT_FOUND: '존재하지 않는 사용자입니다.',
   ROOM_NOT_FOUND: '방을 찾을 수 없습니다.',
   WRONG_PASSWORD: '비밀번호가 틀렸습니다.',
+  INVALID_CREDENTIALS: '아이디 또는 비밀번호가 틀렸습니다.',
   USER_ALREADY_EXISTS: '이미 사용 중인 아이디입니다.',
   MDN_ALREADY_EXISTS: '이미 등록된 전화번호입니다.',
   ROOM_ALREADY_EXISTS: '같은 이름의 방이 이미 있습니다.',
@@ -134,6 +135,39 @@ function setAuthTab(tab) {
   $('#tab-signup').setAttribute('aria-selected', String(!login));
   show($('#login-form'), login);
   show($('#signup-form'), !login);
+  clearFormError($('#login-form'));
+  clearFormError($('#signup-form'));
+}
+
+// Which input each auth error points at.
+const AUTH_ERR_FIELD = {
+  INVALID_CREDENTIALS: 'password',
+  USER_ALREADY_EXISTS: 'user_id',
+  MDN_ALREADY_EXISTS: 'mdn',
+};
+
+function clearFormError(form) {
+  show(form.querySelector('.form-err'), false);
+  form.querySelectorAll('.inp-err').forEach((i) => { i.classList.remove('inp-err'); i.removeAttribute('aria-invalid'); });
+}
+function showFormError(form, code, text) {
+  clearFormError(form);
+  const box = form.querySelector('.form-err');
+  box.textContent = text || ERR_KO[code] || '요청 실패';
+  show(box, true);
+  const name = AUTH_ERR_FIELD[code];
+  const input = name ? fld(form, name) : null;
+  if (input) {
+    input.classList.add('inp-err');
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+    input.select();
+  }
+}
+async function submitWith(form, fn) {
+  const btn = form.querySelector('button[type="submit"]');
+  btn.disabled = true;
+  try { await fn(); } finally { btn.disabled = false; }
 }
 
 async function onLogin(e) {
@@ -141,10 +175,12 @@ async function onLogin(e) {
   const f = e.target;
   const user_id = fld(f, 'user_id').value.trim();
   const password = fld(f, 'password').value;
-  if (hasQuote(user_id, password)) return toast(false, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
+  if (hasQuote(user_id, password)) return showFormError(f, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
 
-  const res = await api('POST', '/login', { user_id, password });
-  if (!res.success) return toastRes(res);
+  let res;
+  await submitWith(f, async () => { res = await api('POST', '/login', { user_id, password }); });
+  if (!res.success) return showFormError(f, res.code, ERR_KO[res.code] || res.message);
+  clearFormError(f);
 
   const data = res.data || {};
   state.me = { user_id, name: data.name || user_id };
@@ -158,11 +194,14 @@ async function onSignup(e) {
   e.preventDefault();
   const f = e.target;
   const body = { user_id: fld(f, 'user_id').value.trim(), name: fld(f, 'name').value.trim(), password: fld(f, 'password').value, mdn: fld(f, 'mdn').value.trim() };
-  if (hasQuote(body.user_id, body.name, body.password, body.mdn)) return toast(false, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
+  if (hasQuote(body.user_id, body.name, body.password, body.mdn)) return showFormError(f, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
 
-  const res = await api('POST', '/join', body);
-  toastRes(res, '가입 완료! 이제 로그인하세요.');
+  let res;
+  await submitWith(f, async () => { res = await api('POST', '/join', body); });
+  if (!res.success) return showFormError(f, res.code, ERR_KO[res.code] || res.message);
+  toast(true, 'SUCCESS', '가입 완료! 이제 로그인하세요.');
   if (res.success) {
+    clearFormError(f);
     f.reset();
     fld($('#login-form'), 'user_id').value = body.user_id;
     setAuthTab('login');
@@ -537,6 +576,9 @@ function init() {
   $('#tab-login').addEventListener('click', () => setAuthTab('login'));
   $('#tab-signup').addEventListener('click', () => setAuthTab('signup'));
   $('#login-form').addEventListener('submit', onLogin);
+  ['#login-form', '#signup-form'].forEach((s) => $(s).addEventListener('input', (e) => {
+    if (e.target.classList.contains('inp-err')) clearFormError(e.currentTarget);
+  }));
   $('#signup-form').addEventListener('submit', onSignup);
   $('#logout').addEventListener('click', logout);
   $('#toast-close').addEventListener('click', () => show($('#toast'), false));

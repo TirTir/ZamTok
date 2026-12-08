@@ -40,6 +40,8 @@ spec:
               value: {{ $c.logDir | quote }}
             - name: ZT_LOG_KEEP_DAYS
               value: {{ $c.logKeepDays | quote }}
+            - name: ZT_LOG_MAX_MB
+              value: {{ $c.logMaxMB | default 100 | quote }}
             - name: HOME
               value: /app
             - name: NF_VERSION

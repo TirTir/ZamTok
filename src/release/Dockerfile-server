@@ -34,10 +34,10 @@ RUN echo "/usr/local/lib" > /etc/ld.so.conf.d/local.conf && \
     ldconfig
 
 # 서버 바이너리 복사
-COPY --from=builder /build/SERVER/release/SERVER /app/server
-RUN chmod +x /app/server
+COPY --from=builder /build/SERVER/release/SERVER /app/bin/server
+RUN chmod +x /app/bin/server
 COPY SERVER/csh/.cshrc /app/.cshrc
 
 EXPOSE 9000
 
-CMD ["/app/server", "9000"]
+CMD ["/app/bin/server", "9000"]

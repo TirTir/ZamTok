@@ -27,7 +27,7 @@ log:
 
 server:
   replica: 1
-  logDir: /app/log/server
+  logDir: /app/log
   port: 9000
   image:
     repository: tirtir0827/zamtok-server

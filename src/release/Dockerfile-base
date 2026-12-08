@@ -1,0 +1,24 @@
+# Base images for zamtok-server, built from one file with two targets:
+#   --target builder -> zamtok-base:<ver>-builder  (gcc, make, hiredis headers/libs)
+#   --target runtime -> zamtok-base:<ver>          (hiredis .so, shell/debug tools)
+# Bump the version (CI BASE_TAG and Dockerfile-server ARG) whenever this file changes.
+
+FROM rockylinux:9 AS builder
+
+RUN dnf install -y --allowerasing gcc make tar curl && dnf clean all
+
+RUN curl -fsSL https://github.com/redis/hiredis/archive/refs/tags/v1.1.0.tar.gz -o /tmp/hiredis.tar.gz && \
+    tar xzf /tmp/hiredis.tar.gz -C /tmp && \
+    make -C /tmp/hiredis-1.1.0 && make -C /tmp/hiredis-1.1.0 install && \
+    rm -rf /tmp/hiredis.tar.gz /tmp/hiredis-1.1.0 && \
+    echo "/usr/local/lib" > /etc/ld.so.conf.d/local.conf && ldconfig
+
+
+FROM rockylinux:9 AS runtime
+
+# tcsh: allows `oc exec ... -- /bin/csh`
+# ncurses (clear, tput), less, vi, ps: tools for reading logs inside the pod
+RUN dnf install -y tcsh ncurses less vim-minimal procps-ng && dnf clean all
+
+COPY --from=builder /usr/local/lib/libhiredis.so* /usr/local/lib/
+RUN echo "/usr/local/lib" > /etc/ld.so.conf.d/local.conf && ldconfig

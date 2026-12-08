@@ -238,11 +238,25 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 
 | 이미지 | 베이스 | 태그 |
 |---|---|---|
-| `zamtok-server` | `rockylinux:9` (이미지 안에서 빌드) | `latest`, `<커밋 SHA>` |
+| `zamtok-base` | `rockylinux:9` (`Dockerfile-base`) | `<BASE_TAG>-builder`, `<BASE_TAG>` |
+| `zamtok-server` | `zamtok-base` (builder에서 빌드, runtime에 설치) | `latest`, `<커밋 SHA>` |
 | `zamtok-web` | `nginxinc/nginx-unprivileged:1.27-alpine` | `latest`, `<커밋 SHA>` |
 | `zamtok-client` | `rockylinux:9` | `latest`, `<커밋 SHA>` |
 
 Redis는 공식 이미지(`redis:7-alpine`)를 그대로 씁니다.
+
+`zamtok-base`는 server 이미지의 공통 바탕입니다. `-builder` 태그에는 gcc, make, hiredis가, 버전만 있는 태그에는 hiredis 공유 라이브러리와 파드 안에서 쓸 도구(tcsh, ncurses, less, vim-minimal, procps-ng)가 들어 있습니다. CI는 Docker Hub에 같은 `BASE_TAG`가 없을 때만 베이스를 빌드합니다. `Dockerfile-base`를 고치면 `main.yml`의 `BASE_TAG`와 `Dockerfile-server`의 `ARG BASE_TAG`를 함께 올립니다.
+
+로컬에서 빌드할 때는 `src`에서 베이스를 먼저 만듭니다.
+```bash
+docker build -f release/Dockerfile-base --target builder -t docker.io/tirtir0827/zamtok-base:0.1.0-builder .
+```
+```bash
+docker build -f release/Dockerfile-base --target runtime -t docker.io/tirtir0827/zamtok-base:0.1.0 .
+```
+```bash
+docker build -f release/Dockerfile-server -t zamtok-server .
+```
 
 ### Helm 차트 (`pkg/helm/zamtok/`)
 

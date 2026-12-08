@@ -2,6 +2,8 @@ name: Docker Image CI
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Base image version; bump together with ARG BASE_TAG in src/release/Dockerfile-server
+  BASE_TAG: 0.1.0
 
 on:
   push:
@@ -56,6 +58,37 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
+      # Base images are immutable per BASE_TAG: built only when the tag is not on Docker Hub yet.
+      # The default docker driver keeps them locally, so the server build below can use them on PRs too.
+      - name: Check base image
+        id: base
+        run: |
+          if docker manifest inspect "docker.io/${{ secrets.DOCKER_USERNAME }}/zamtok-base:${BASE_TAG}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push base builder image
+        if: steps.base.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./src
+          file: src/release/Dockerfile-base
+          target: builder
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: docker.io/${{ secrets.DOCKER_USERNAME }}/zamtok-base:${{ env.BASE_TAG }}-builder
+
+      - name: Build and push base runtime image
+        if: steps.base.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./src
+          file: src/release/Dockerfile-base
+          target: runtime
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: docker.io/${{ secrets.DOCKER_USERNAME }}/zamtok-base:${{ env.BASE_TAG }}
+
       - name: Build and push client image
         uses: docker/build-push-action@v6
         with:
@@ -70,6 +103,9 @@ jobs:
         with:
           context: ./src
           file: src/release/Dockerfile-server
+          build-args: |
+            BASE_IMAGE=docker.io/${{ secrets.DOCKER_USERNAME }}/zamtok-base
+            BASE_TAG=${{ env.BASE_TAG }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
             ${{ secrets.DOCKER_USERNAME }}/zamtok-server:latest

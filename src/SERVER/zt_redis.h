@@ -6,6 +6,10 @@
 #define ROOM_KEY_FMT "room:%s"
 #define ROOM_KEY_PATTERN "room:*"
 #define FRIEND_KEY_FMT "friends:%s"
+/* hiredis splits the format on spaces, so the Lua script goes in as one %s argument. */
+#define REDIS_FRIEND_ADD_MUTUAL_LUA \
+	"redis.call('SADD',KEYS[1],ARGV[1]) redis.call('SADD',KEYS[2],ARGV[2]) return 1"
+#define REDIS_FRIEND_ADD_MUTUAL_CMD "EVAL %s 2 %s %s %s %s"
 #define ROOM_MEMBERS_KEY_FMT "room_members:%s"
 #define USER_ROOMS_KEY_FMT "user_rooms:%s"
 
@@ -35,13 +39,15 @@ redisReply *redis_cmd(const char *fmt, ...);
 
 int redis_sub_user(const char *user_id, size_t len);
 int redis_sub_room(const char *room_id, size_t len);
+int redis_unsub_user(const char *user_id, size_t len);
+int redis_unsub_room(const char *room_id, size_t len);
 
 typedef void (*redis_message_handler_t)(const char *channel, size_t channel_len,
 					const char *message, size_t message_len, void *userdata);
-/* handler는 Pub/Sub 수신 스레드에서 호출되므로 오래 블록하지 않아야 한다. */
+/* handler runs on the Pub/Sub receiver thread, so it must not block for long. */
 void redis_pubsub_set_message_handler(redis_message_handler_t handler, void *userdata);
 
-/* zt_redis.c에서 일반 Redis 연결과 동일한 수명으로 관리한다. */
+/* zt_redis.c manages it with the same lifetime as the regular Redis connection. */
 int redis_pubsub_init(const char *host, int port);
 void redis_pubsub_deinit(void);
 

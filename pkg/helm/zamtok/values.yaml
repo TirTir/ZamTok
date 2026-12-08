@@ -28,6 +28,7 @@ log:
 server:
   replica: 1
   logDir: /app/log
+  logKeepDays: 14   # delete server_*.log older than this; 0 disables
   port: 9000
   image:
     repository: tirtir0827/zamtok-server

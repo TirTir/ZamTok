@@ -183,7 +183,7 @@ int socket_event_loop( int socket )
 		return ZT_RC_SOCKET;
 	}
 
-	/* Server Socket 연결 요청 Event */
+	/* Listening socket: new connection events */
 
 	tEv.events = EPOLLIN;
 	tEv.data.fd = socket;
@@ -251,7 +251,7 @@ int socket_event_loop( int socket )
 					rc = hdl_socket( epfd, fd );
 					if( rc != ZT_RC_OK )
 					{
-						/* 클라이언트 끊김/잘못된 요청 → 해당 fd만 정리하고 서버는 계속 동작 */
+						/* Client disconnect or bad request: close only this fd and keep serving */
 						if( rc == ZT_RC_FAIL )
 							LOG_MSG("[EventLoop] Client FD=%d disconnect, closing\n", fd);
 						else
@@ -270,7 +270,7 @@ int socket_event_loop( int socket )
 	return ZT_RC_OK;
 
 close_event:
-	/* 치명적 오류(리스너/epoll 설정 실패 등) 시에만 진입 */
+	/* Reached only on fatal errors (listener/epoll setup failure, etc.) */
 	if ( fd >= 0 )
 		close(fd);
 	return ZT_RC_SOCKET;

@@ -123,7 +123,7 @@ int msg_copy_json_string_field(const char *str_body, const char *str_key, char *
 	if (msg_get_json_string_field_helper(str_body, str_key, &str_off, &i_len) != ZT_RC_OK)
 		return ZT_RC_ARG_INVALID;
 
-    /* 빈 문자열 확인 */
+    /* Empty string check */
     if (i_len <= 0 || (size_t)i_len >= sz_out)
 		return ZT_RC_ARG_INVALID;
 

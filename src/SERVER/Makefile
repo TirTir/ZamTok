@@ -2,7 +2,7 @@ CC = gcc
 CFLAGS = -g -Wall -Wextra -O2 -I../common
 RM = rm -f
 
-# Makefile이 있는 디렉터리 기준 (다른 경로에서 make 해도 동일 동작)
+# Relative to this Makefile, so make works from any directory
 MKFDIR := $(dir $(abspath $(firstword $(MAKEFILE_LIST))))
 RELEASE_DIR ?= release
 TARGET_NAME := $(notdir $(patsubst %/,%,$(MKFDIR)))
@@ -27,7 +27,7 @@ OBJS = $(SRCS:%.c=$(OBJDIR)/%.o)
 
 all: $(RELEASE_DIR)/$(TARGET_NAME)
 
-# make rb → release/ 에 빌드 후 바이너리만 상위 release/ 로 mv
+# make rb: build into release/, then move only the binary to ../release/
 rb: $(RELEASE_DIR)/$(TARGET_NAME)
 	mkdir -p $(RB_RELEASE_DIR)
 	mv $(RELEASE_DIR)/$(TARGET_NAME) $(RB_RELEASE_DIR)/$(TARGET_NAME)

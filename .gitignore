@@ -1,4 +1,4 @@
-# 빌드 결과물 제외
+# Build output
 bin/
 obj/
 log/
@@ -9,12 +9,12 @@ release/
 *.vs/
 *.db
 
-# 환경 설정 파일 제외
+# Local settings
 appsettings.json
 appsettings.Development.json
 secrets.json
 
-# Visual Studio 관련 파일 제외
+# Visual Studio files
 .vscode/
 *.suo
 *.ncb

@@ -9,7 +9,27 @@ if ($?prompt) then
     set savehist = 1000
     set filec
 
-    alias ls 'ls -F'
+    # Aliases follow tif-0 (~/.alias)
+    alias ls   'ls -CF --color=tty'
+    alias l    'ls -algFq'
+    alias ll   'ls -lF'
+    alias lla  'ls -laF'
+    alias lt   'ls -lrtF'
+    alias cp   '/bin/cp -i'
+    alias rm   '/bin/rm -i'
+    alias mv   '/bin/mv -i'
+    alias md   'mkdir'
+    alias rd   'rmdir'
+    alias g    'grep -n --color=auto'
+    alias grep 'grep --color=auto'
+    alias ff   'find . -name "\!*" -print'
+    alias psg  'ps -ef | grep \!* | grep -v grep'
+    alias h    'history \!* | tail -n 39 | more'
+    alias bdf  'df -k'
+    alias c    'clear'
+    alias j    'jobs'
+    alias vir  'vi -R'
+    alias so   'source ~/.cshrc'
 
     if (! $?NF_VERSION) setenv NF_VERSION unknown
     if (! $?ZT_LOG_DIR) setenv ZT_LOG_DIR /app/log
@@ -23,6 +43,7 @@ if ($?prompt) then
     echo " POD        : $HOSTNAME"
     echo " VERSION    : $NF_VERSION"
     echo " LOG DIR    : $ZT_LOG_DIR  (cd log)"
-    echo " LATEST LOG : `ls -t $ZT_LOG_DIR |& head -1`"
+    # /bin/ls: the ls alias adds -C, which would put several names on one line
+    echo " LATEST LOG : `/bin/ls -t $ZT_LOG_DIR |& head -1`"
     echo "=================================================="
 endif

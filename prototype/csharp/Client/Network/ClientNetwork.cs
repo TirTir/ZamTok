@@ -21,14 +21,14 @@ namespace ClientNetwork
 
       try
       {
-        // TCP 소켓 생성
+        // Create TCP socket
         socket = new(
           addressFamily: AddressFamily.InterNetwork,
           socketType: SocketType.Stream,
           protocolType: ProtocolType.Tcp
         );
 
-        // 엔드포인트 설정
+        // Set endpoint
         endPoint = new IPEndPoint(ipAddr, port);
         
         if (socket == null || endPoint == null)
@@ -38,18 +38,18 @@ namespace ClientNetwork
 
         socket.Connect(endPoint);
 
-        // 소켓 연결 완료시 채팅방, 닉네임 전송
+        // Once connected, send the chat room and nickname
         if (socket.Connected)
         {
           Console.WriteLine("서버에 연결되었습니다.");
           
-          // 구분자 사용 -> 하나의 패킷으로 전송
+          // Joined with a delimiter and sent as one packet
           string clientInfo = $"{chatName}|{clientName}";
           byte[] buffer = Encoding.UTF8.GetBytes(clientInfo);
           socket.SendAsync(new ArraySegment<byte>(buffer), SocketFlags.None);
 
           // OnConnected?.Invoke(clientName);
-          Task.Run(() => ReceiveMessages(socket)); // 메시지 수신
+          Task.Run(() => ReceiveMessages(socket)); // receive messages
         }
         else
         {
@@ -101,7 +101,7 @@ namespace ClientNetwork
           OnMessageReceived?.Invoke(message);
         }
 
-        // 연결 해제 시
+        // On disconnect
         if (serverSocket.Connected == false)
         {
           OnDisconnected?.Invoke("exit");

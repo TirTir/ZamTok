@@ -6,12 +6,12 @@ namespace ServerNetwork
 {
   public class ServerManager
   {
-    public event Action<string, string> OnConnected; // 연결 알림
-    public event Action<string> OnMessageReceived; // 메시지 수신 알림
-    public event Action<string> OnDisconnected; // 연결 해제 알림
+    public event Action<string, string> OnConnected; // connection notice
+    public event Action<string> OnMessageReceived; // message received notice
+    public event Action<string> OnDisconnected; // disconnect notice
     protected Socket? socket;
     protected EndPoint? endPoint;
-    // 채팅방 고유 ID / 채팅방 내 유저 목록
+    // Chat room ID -> users in the room
     private readonly Dictionary<int, List<(string, Socket)>> ConnectedClients = new Dictionary<int, List<(string, Socket)>>();
 
     private readonly Dictionary<string, int> ChatRooms = new Dictionary<string, int>();
@@ -24,14 +24,14 @@ namespace ServerNetwork
 
       try
       {
-        // TCP 소켓 생성
+        // Create TCP socket
         socket = new(
           addressFamily: AddressFamily.InterNetwork,
           socketType: SocketType.Stream,
           protocolType: ProtocolType.Tcp
         );
 
-        // 엔드포인트 설정
+        // Set endpoint
         endPoint = new IPEndPoint(ipAddr, port);
         
         if (socket == null || endPoint == null)
@@ -62,13 +62,13 @@ namespace ServerNetwork
       byte[] buffer = Encoding.UTF8.GetBytes(message);
       lock(LockObject)
       {
-        // 닉네임, 소켓 목록
+        // nickname, socket list
         List<(string, Socket)> clients = ConnectedClients[chatRoomId];
         foreach (var client in clients)
         {
           try
           {
-            client.Item2.SendAsync(new ArraySegment<byte>(buffer, 0, buffer.Length), SocketFlags.None); // 클라이언트에게 비동기 메시지 전송
+            client.Item2.SendAsync(new ArraySegment<byte>(buffer, 0, buffer.Length), SocketFlags.None); // async send to the client
           }
           catch (Exception ex)
           {
@@ -90,20 +90,20 @@ namespace ServerNetwork
           Socket clientSocket = await serverSocket.AcceptAsync();
           if (clientSocket.Connected)
           {
-            // 유저 정보 - 닉네임
+            // User info - nickname
             byte[] buffer = new byte[1024];
             int received = await Task.Run(() => clientSocket.Receive(buffer));
             string clientInfo = Encoding.UTF8.GetString(buffer, 0, received).TrimEnd('\0');
 
-            // 채팅방 고유 ID / 채팅방 내 유저 목록
+            // Chat room ID -> users in the room
             string[] info = clientInfo.Split('|');
             chatName = info[0];
             clientName = info[1];
 
-            // 동시성 제어
+            // Concurrency control
             lock(LockObject)
             {
-              // 존재하지 않는 채팅방 -> 새로운 채팅방 생성
+              // Unknown chat room -> create a new one
               if (!ChatRooms.ContainsKey(chatName))
               {
                 int temp = ChatRooms.Count + 1;
@@ -115,7 +115,7 @@ namespace ServerNetwork
               ConnectedClients[chatRoomId].Add((clientName, clientSocket));
             }
             
-            // UI 업데이트
+            // Update UI
             if (Application.OpenForms.Count > 0)
             {
               Application.OpenForms[0].BeginInvoke(new Action(() => {
@@ -123,16 +123,16 @@ namespace ServerNetwork
               }));
             }
             
-            // 입장 알림
+            // Join notice
             Console.WriteLine($"{clientName}님이 {chatName}에 입장하셨습니다.");
             OnMessageReceived?.Invoke($"{clientName}님이 {chatName}에 입장하셨습니다.");
             await BroadCast(chatRoomId, $"{clientName}님이 {chatName}에 입장하셨습니다.");
             
-            // 메시지 수신 시작
+            // Start receiving messages
             _ = Task.Run(() => ReceiveMessages(clientSocket, chatRoomId, clientName));
           }
 
-          // 연결 해제 시
+          // On disconnect
           if (clientSocket.Connected == false)
           {
             lock(LockObject)
@@ -160,18 +160,18 @@ namespace ServerNetwork
         // }
 
         byte[] buffer = new byte[1024];
-        int received = await Task.Run(() => clientSocket.Receive(buffer)); // await Task.Run -> 비동기 처리
+        int received = await Task.Run(() => clientSocket.Receive(buffer)); // await Task.Run -> run asynchronously
 
         if (received == 0) 
         {
-          // 클라이언트가 연결을 끊음
+          // Client disconnected
           Console.WriteLine($"{clientName}님이 채팅방을 나갔습니다.");
           await BroadCast(chatRoomId, $"{clientName}님이 채팅방을 나갔습니다.");
           OnDisconnected?.Invoke(clientName);
           break;
         }
 
-        string message = Encoding.UTF8.GetString(buffer, 0, received).TrimEnd('\0'); // 공백 제거
+        string message = Encoding.UTF8.GetString(buffer, 0, received).TrimEnd('\0'); // trim padding
         Console.WriteLine($"[{clientName}] 수신: {message}");
 
         OnMessageReceived?.Invoke($"{clientName} : {message}");

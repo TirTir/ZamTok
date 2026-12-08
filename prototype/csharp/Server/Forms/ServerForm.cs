@@ -15,8 +15,8 @@ namespace Server.Forms
         public ServerForm()
         {
             InitializeComponent();
-            this.Text = "채팅 서버";  // 폼 제목 설정
-            this.Size = new Size(600, 650);  // 폼 크기 설정
+            this.Text = "채팅 서버";  // form title
+            this.Size = new Size(600, 650);  // form size
             
             manager = new ServerManager();
             manager.OnConnected += HandleClientConnected;
@@ -28,7 +28,7 @@ namespace Server.Forms
 
         private void InitializeUI()
         {
-            // 서버 시작/종료 버튼 패널
+            // Server start/stop button panel
             var seraverPanel = new Panel
             {
                 Dock = DockStyle.Top,
@@ -57,11 +57,11 @@ namespace Server.Forms
             seraverPanel.Controls.Add(btnStart);
             seraverPanel.Controls.Add(btnStop);
 
-            // 클라이언트 & 채팅방 목록 영역
+            // Client and chat room list area
             var tablePanel = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2, // 2개의 열
+                ColumnCount = 2, // two columns
             };
 
             tablePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
@@ -151,10 +151,10 @@ namespace Server.Forms
 
         private void HandleClientConnected(string chatName, string clientName)
         {
-            connectedClients.Items.Add(clientName); // 연결된 클라이언트
+            connectedClients.Items.Add(clientName); // connected client
             if(!connectedRooms.Items.Contains(chatName))
             {
-                connectedRooms.Items.Add(chatName); // 연결된 채팅방
+                connectedRooms.Items.Add(chatName); // connected chat room
             }
             LogMessage($"{clientName}님이 {chatName}에 입장하셨습니다.");
         }

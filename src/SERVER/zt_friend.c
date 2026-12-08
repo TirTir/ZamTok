@@ -122,6 +122,7 @@ int http_add_friend(int sock_fd, const char *buf, req_t *request)
 	char mdn[MDN_MAX_LEN] = { 0 };
 	char me[USER_ID_MAX_LEN] = { 0 };
 	char key[KEY_MAX_LEN];
+	char target_key[KEY_MAX_LEN];
 	char data_json[256];
 	redisReply *reply;
 	user_t target;
@@ -155,8 +156,11 @@ int http_add_friend(int sock_fd, const char *buf, req_t *request)
 	if (is_friend)
 		return msg_respond(sock_fd, request, HTTP_CONFLICT, ZT_ERR_ALREADY_FRIEND, NULL);
 
+	/* Friendship is mutual: add both directions in one atomic script. */
 	snprintf(key, sizeof(key), FRIEND_KEY_FMT, me);
-	reply = redis_cmd("SADD %s %s", key, target.user_id);
+	snprintf(target_key, sizeof(target_key), FRIEND_KEY_FMT, target.user_id);
+	reply = redis_cmd(REDIS_FRIEND_ADD_MUTUAL_CMD, REDIS_FRIEND_ADD_MUTUAL_LUA, key, target_key,
+			  target.user_id, me);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR) {
 		if (reply)
 			freeReplyObject(reply);
@@ -164,7 +168,10 @@ int http_add_friend(int sock_fd, const char *buf, req_t *request)
 	}
 	freeReplyObject(reply);
 
-	LOG_MSG("[friend] add: %s -> %s\n", me, target.user_id);
+	LOG_MSG("[friend] add: %s <-> %s\n", me, target.user_id);
+	/* Both sides reload their friend list; target also gets a notice. */
+	ws_notify_user(me, WS_EVT_FRIEND, "", me);
+	ws_notify_user(target.user_id, WS_EVT_FRIEND, "", me);
 	snprintf(data_json, sizeof(data_json), LIST_FRIENDS_DATA_FMT, target.user_id, target.name,
 		 target.mdn);
 	return msg_respond(sock_fd, request, HTTP_OK, ZT_ERR_SUCCESS, data_json);

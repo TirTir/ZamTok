@@ -10,7 +10,7 @@ int db_connect()
 {
 	int rc = -1;
 
-	/* 1. Conn 초기화 */
+	/* 1. Init conn */
 	conn = mysql_init(NULL);
 	if(conn == NULL)
 	{
@@ -18,7 +18,7 @@ int db_connect()
 		return DB_ERROR;
 	}
 
-	/* 2. DB 접속 */
+	/* 2. Connect to DB */
 	rc = mysql_real_connect(conn, HOST, USER, PASSWORD, "database", 0, NULL, 0);
 	if(rc == NULL)
 	{

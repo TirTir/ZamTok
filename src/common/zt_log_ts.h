@@ -5,7 +5,7 @@
 #include <time.h>
 #include <sys/time.h>
 
-/** 표준 출력에 [HH:MM:SS.μs] 형식 타임스탬프 출력 (줄바꿈 없음) */
+/** Prints a [HH:MM:SS.usec] timestamp to stdout (no newline) */
 static inline void ZT_LOG_TIMESTAMP(void)
 {
 	struct timeval tv;

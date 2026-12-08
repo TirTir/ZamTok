@@ -5,6 +5,7 @@
 typedef struct sub_request {
 	char channel[KEY_MAX_LEN];
 	size_t channel_len;
+	bool unsub;
 	struct sub_request *next;
 } sub_request_t;
 
@@ -82,6 +83,28 @@ static int pubsub_send_requests(void)
 	for (sub_request_t *node = request; node != NULL; node = next) {
 		next = node->next;
 
+		if (node->unsub) {
+			sub_request_t **pp = &g_pubsub.subscribed;
+
+			while (*pp != NULL && !((*pp)->channel_len == node->channel_len &&
+						memcmp((*pp)->channel, node->channel,
+						       node->channel_len) == 0))
+				pp = &(*pp)->next;
+			if (*pp != NULL) {
+				sub_request_t *found = *pp;
+
+				*pp = found->next;
+				free(found);
+				if (redisAppendCommand(g_pubsub.redis, "UNSUBSCRIBE %b", node->channel,
+						       node->channel_len) != REDIS_OK) {
+					pubsub_free_requests(node);
+					return ZT_RC_REDIS;
+				}
+			}
+			free(node);
+			continue;
+		}
+
 		if (pubsub_is_subscribed(node)) {
 			free(node);
 			continue;
@@ -129,9 +152,10 @@ static void pubsub_dispatch(redisReply *reply)
 	if (kind == NULL || kind->str == NULL)
 		return;
 
-	if (strcmp(kind->str, "subscribe") == 0) {
+	if (strcmp(kind->str, "subscribe") == 0 || strcmp(kind->str, "unsubscribe") == 0) {
 		if (reply->element[1] != NULL && reply->element[1]->str != NULL)
-			LOG_MSG("[redis] subscribed: %s\n", reply->element[1]->str);
+			LOG_MSG("[redis] %sd: %s (total=%lld)\n", kind->str, reply->element[1]->str,
+				 reply->element[2] != NULL ? reply->element[2]->integer : -1LL);
 		return;
 	}
 
@@ -286,7 +310,7 @@ lost:
 	return NULL;
 }
 
-static int redis_subscribe(const char *prefix, const char *id, size_t id_len)
+static int redis_subscribe(const char *prefix, const char *id, size_t id_len, bool unsub)
 {
 	sub_request_t *request;
 	size_t prefix_len;
@@ -305,6 +329,7 @@ static int redis_subscribe(const char *prefix, const char *id, size_t id_len)
 	memcpy(request->channel, prefix, prefix_len);
 	memcpy(request->channel + prefix_len, id, id_len);
 	request->channel_len = prefix_len + id_len;
+	request->unsub = unsub;
 
 	pthread_mutex_lock(&g_pubsub.mutex);
 	if (!g_pubsub.running) {
@@ -400,7 +425,7 @@ int redis_sub_user(const char *user_id, size_t len)
 	    strnlen(user_id, USER_ID_MAX_LEN) != len)
 		return ZT_RC_ARG_INVALID;
 
-	return redis_subscribe(USER_CHANNEL_PREFIX, user_id, len);
+	return redis_subscribe(USER_CHANNEL_PREFIX, user_id, len, false);
 }
 
 int redis_sub_room(const char *room_id, size_t len)
@@ -409,5 +434,23 @@ int redis_sub_room(const char *room_id, size_t len)
 	    strnlen(room_id, ROOM_ID_MAX_LEN) != len)
 		return ZT_RC_ARG_INVALID;
 
-	return redis_subscribe(ROOM_CHANNEL_PREFIX, room_id, len);
+	return redis_subscribe(ROOM_CHANNEL_PREFIX, room_id, len, false);
+}
+
+int redis_unsub_user(const char *user_id, size_t len)
+{
+	if (user_id == NULL || len == 0 || len >= USER_ID_MAX_LEN ||
+	    strnlen(user_id, USER_ID_MAX_LEN) != len)
+		return ZT_RC_ARG_INVALID;
+
+	return redis_subscribe(USER_CHANNEL_PREFIX, user_id, len, true);
+}
+
+int redis_unsub_room(const char *room_id, size_t len)
+{
+	if (room_id == NULL || len == 0 || len >= ROOM_ID_MAX_LEN ||
+	    strnlen(room_id, ROOM_ID_MAX_LEN) != len)
+		return ZT_RC_ARG_INVALID;
+
+	return redis_subscribe(ROOM_CHANNEL_PREFIX, room_id, len, true);
 }

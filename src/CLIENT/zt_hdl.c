@@ -72,7 +72,7 @@ int HDL_HEADER( char *p_header, char *p_buf, int status, ReqType_t *t_msg )
             snprintf( t_msg->t_content_header[t_msg->content_cnt].value, NAME_MAX_LEN, "%s", temp);
 		}
 
-		line = strtok( NULL, "\r\n" );	/* 한 줄씩 자르기 */
+		line = strtok( NULL, "\r\n" );	/* next line */
 	}
 
 	switch (status)
@@ -306,7 +306,7 @@ int HDL_ACCEPT( int socket )
         return ZT_RC_CTX;
     }
 	
-	/* FD pool에 클라이언트 등록 */
+	/* Register the client in the FD pool */
 	g_client_fd[client_fd/8] |= ( 1 << ( client_fd % 8 ));
 
 

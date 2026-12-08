@@ -206,7 +206,8 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | `REDIS_HOST` | `127.0.0.1` | Redis 주소 |
 | `REDIS_PORT` | `6379` | Redis 포트 |
 | `ZT_WEB_ROOT` | - | 웹 파일 경로. 없으면 웹 UI를 제공하지 않습니다. 로컬 실행용이며, 배포에서는 web(nginx)이 제공합니다 |
-| `ZT_LOG_DIR` | - | 로그 파일 디렉터리. 지정하면 표준 출력과 함께 `server_<호스트명>_<YYYYMMDD>.log`에도 기록합니다. 배포에서는 PVC `data3-log`가 마운트된 `/app/log`를 씁니다 |
+| `ZT_LOG_DIR` | - | 로그 파일 디렉터리. 지정하면 표준 출력과 함께 `server_<YYYYMMDD>.log`에도 이어서 기록하고, 시작할 때마다 `start pod=<호스트명>` 줄을 남깁니다. 배포에서는 PVC `data3-log`가 마운트된 `/app/log`를 씁니다. 파드 구분 없이 한 파일에 쓰므로 replica는 1개를 전제로 합니다 |
+| `ZT_LOG_KEEP_DAYS` | `14` | 이 일수보다 오래된 `server_*.log`를 서버 시작 시와 날짜가 바뀔 때 삭제합니다. `0`이면 삭제하지 않습니다 |
 
 친구는 화면 왼쪽의 **전화번호로 친구 찾기**에서 추가합니다. 친구 관계는 단방향이라, 서로 방에 초대하려면 양쪽에서 각각 추가해야 합니다.
 
@@ -238,11 +239,25 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 
 | 이미지 | 베이스 | 태그 |
 |---|---|---|
-| `zamtok-server` | `rockylinux:9` (이미지 안에서 빌드) | `latest`, `<커밋 SHA>` |
+| `zamtok-base` | `rockylinux:9` (`Dockerfile-base`) | `<BASE_TAG>-builder`, `<BASE_TAG>` |
+| `zamtok-server` | `zamtok-base` (builder에서 빌드, runtime에 설치) | `latest`, `<커밋 SHA>` |
 | `zamtok-web` | `nginxinc/nginx-unprivileged:1.27-alpine` | `latest`, `<커밋 SHA>` |
 | `zamtok-client` | `rockylinux:9` | `latest`, `<커밋 SHA>` |
 
 Redis는 공식 이미지(`redis:7-alpine`)를 그대로 씁니다.
+
+`zamtok-base`는 server 이미지의 공통 바탕입니다. `-builder` 태그에는 gcc, make, hiredis가, 버전만 있는 태그에는 hiredis 공유 라이브러리와 파드 안에서 쓸 도구(tcsh, ncurses, less, vim-minimal, procps-ng)가 들어 있습니다. CI는 Docker Hub에 같은 `BASE_TAG`가 없을 때만 베이스를 빌드합니다. `Dockerfile-base`를 고치면 `main.yml`의 `BASE_TAG`와 `Dockerfile-server`의 `ARG BASE_TAG`를 함께 올립니다.
+
+로컬에서 빌드할 때는 `src`에서 베이스를 먼저 만듭니다.
+```bash
+docker build -f release/Dockerfile-base --target builder -t docker.io/tirtir0827/zamtok-base:0.1.0-builder .
+```
+```bash
+docker build -f release/Dockerfile-base --target runtime -t docker.io/tirtir0827/zamtok-base:0.1.0 .
+```
+```bash
+docker build -f release/Dockerfile-server -t zamtok-server .
+```
 
 ### Helm 차트 (`pkg/helm/zamtok/`)
 

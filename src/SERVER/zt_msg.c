@@ -269,6 +269,9 @@ int http_send_message(int sock_fd, const char *buf, req_t *request)
 	reply = redis_cmd("PUBLISH %s %s", channel, payload);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR)
 		LOG_MSG("[msg] publish fail: channel=%s\n", channel);
+	else if (reply->type == REDIS_REPLY_INTEGER)
+		LOG_MSG("[pubsub] PUB channel=%s receivers=%lld len=%zu\n", channel,
+			 reply->integer, strlen(payload));
 	if (reply)
 		freeReplyObject(reply);
 

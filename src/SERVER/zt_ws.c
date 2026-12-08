@@ -3,6 +3,7 @@
 #include <poll.h>
 #include <stdint.h>
 #include <strings.h>
+#include <time.h>
 
 #define WS_OP_TEXT 0x1
 #define WS_OP_CLOSE 0x8
@@ -492,6 +493,27 @@ int ws_on_data(int fd, char *buf, size_t *len)
 	}
 
 	return ZT_RC_OK;
+}
+
+void ws_ping_tick(void)
+{
+	static time_t last_ping;
+	struct timespec now;
+	int fd;
+
+	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+		return;
+	if (last_ping != 0 && now.tv_sec - last_ping < WS_PING_INTERVAL_SEC)
+		return;
+	last_ping = now.tv_sec;
+
+	/* A failed send shuts the socket down; the event loop then closes it. */
+	pthread_mutex_lock(&g_ws_mutex);
+	for (fd = 0; fd < MAX_CLIENTS; fd++) {
+		if (g_ws[fd].active)
+			(void)ws_send_frame(fd, WS_OP_PING, NULL, 0);
+	}
+	pthread_mutex_unlock(&g_ws_mutex);
 }
 
 void ws_notify_user(const char *user_id, const char *type, const char *room_id, const char *from)

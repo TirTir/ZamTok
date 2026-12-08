@@ -37,6 +37,14 @@ spec:
               value: "6379"
             - name: ZT_LOG_DIR
               value: {{ $c.logDir | quote }}
+            - name: HOME
+              value: /app
+            - name: NF_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['version']
+            - name: TZ
+              value: Asia/Seoul
           ports:
             - name: http
               containerPort: {{ $c.port }}

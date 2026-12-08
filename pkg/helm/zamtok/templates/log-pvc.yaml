@@ -1,0 +1,20 @@
+{{- $c := .Values.log }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data3-log
+  labels:
+    vendor: data3
+    app: data3-log
+  annotations:
+    # Keep logs when the release is uninstalled
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - ReadWriteMany
+  {{- with $c.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $c.persistence.size }}

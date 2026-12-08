@@ -10,6 +10,12 @@ int main( int argc, char **argv )
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
 
+	{
+		const char *log_dir = getenv("ZT_LOG_DIR");
+		if (log_dir && *log_dir)
+			log_file_init(log_dir);
+	}
+
 	if (argc < 2) {
 		LOG_MSG("[INFO] Use: %s <port>\n", argv[0] ? argv[0] : "CLIENT");
 		return -1;
@@ -65,5 +71,6 @@ close_socket:
 	if ( socket >= 0 )
 		close( socket );
 
+	log_file_close();
 	return 0;
 }

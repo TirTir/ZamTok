@@ -19,7 +19,8 @@ SRCS = zt_main.c \
        zt_session.c \
        zt_msg.c \
        zt_ws.c \
-       zt_friend.c
+       zt_friend.c \
+       zt_logfile.c
 
 OBJDIR := $(RELEASE_DIR)
 OBJS = $(SRCS:%.c=$(OBJDIR)/%.o)

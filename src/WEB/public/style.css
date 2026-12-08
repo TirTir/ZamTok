@@ -31,11 +31,20 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; background: #EEF0
 .chk input { width: 18px; height: 18px; accent-color: #2457D6; }
 
 .topbar { display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 24px; background: #fff; border-bottom: 1px solid #E1E4EA; }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; cursor: pointer; }
+.nav-row { flex-wrap: nowrap; }
 .pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
 .pill-off { background: #EEF0F4; color: #5A6070; }
 .pill-on { background: #E6F4EA; color: #146C2E; }
 .pill-wait { background: #FFF4E0; color: #8A4B00; }
+.pill-down { background: #FDECEC; color: #A61B1B; }
+#ws-status { display: inline-flex; align-items: center; gap: 6px; }
+#ws-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #9AA0AC; }
+#ws-status.ws-on::before { background: #1E9E4A; animation: ws-blink 1.6s ease-in-out infinite; }
+#ws-status.ws-wait::before { background: #E08A00; }
+#ws-status.ws-down::before { background: #D93025; }
+@keyframes ws-blink { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(30, 158, 74, .5); } 50% { opacity: .35; box-shadow: 0 0 0 4px rgba(30, 158, 74, 0); } }
+@media (prefers-reduced-motion: reduce) { #ws-status.ws-on::before { animation: none; } }
 .user-box { display: flex; align-items: center; gap: 12px; }
 .user-text { display: flex; flex-direction: column; line-height: 1.25; font-size: 14px; }
 .user-text span { font-size: 12px; color: #5A6070; }
@@ -94,7 +103,7 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; background: #EEF0
 #log-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 .log-entry { border: 1px solid #2C3039; border-radius: 8px; overflow: hidden; }
 .log-line { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #1F2229; font-family: ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; }
-.log-entry pre { margin: 0; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-entry pre { margin: 0; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; }
 .log-entry .req { color: #A3C4FF; border-bottom: 1px solid #2C3039; }
 .badge { font-family: ui-monospace, monospace; font-size: 11px; padding: 2px 6px; border-radius: 4px; flex: none; }
 .badge.ok { color: #0B3D1E; background: #7EE2A1; }

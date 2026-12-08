@@ -8,10 +8,10 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">
+  <button id="brand" class="brand" type="button" title="홈으로">
     <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="4" width="24" height="17" rx="6" fill="#2457D6"></rect><path d="M9 21 L8 26 L14 21" fill="#2457D6"></path><circle cx="10" cy="12.5" r="1.6" fill="#fff"></circle><circle cx="14" cy="12.5" r="1.6" fill="#fff"></circle><circle cx="18" cy="12.5" r="1.6" fill="#fff"></circle></svg>
     <span>ZamTok</span>
-  </div>
+  </button>
   <span id="ws-status" class="pill pill-off" title="실시간 연결 상태">실시간 꺼짐</span>
   <div class="spacer"></div>
   <div id="user-box" class="user-box" hidden>
@@ -51,7 +51,10 @@
   </section>
 
   <aside id="sidebar" class="sidebar" hidden>
-    <button id="to-create" class="btn wide" type="button">+ 새 채팅방 만들기</button>
+    <div class="row nav-row">
+      <button id="to-home" class="btn2" type="button">홈</button>
+      <button id="to-create" class="btn grow" type="button">+ 새 채팅방 만들기</button>
+    </div>
     <form id="search-form" class="row">
       <label class="grow"><span class="sr">방 ID 검색</span><input class="inp" name="q" placeholder="방 ID로 검색 (예: study_alice)" required></label>
       <button class="btn2" type="submit">검색</button>

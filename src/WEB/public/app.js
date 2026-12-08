@@ -2,7 +2,7 @@
 
 const API_BASE = '/api';
 const REQUEST_TIMEOUT_MS = 8000;
-const LOG_MAX = 15;
+const LOG_MAX = 5; // only the most recent requests are kept in the log panel
 
 const ERR_KO = {
   INVALID_PARAMS: '입력값을 확인하세요.',
@@ -225,19 +225,28 @@ function renderRooms() {
   $('#room-count').textContent = state.rooms.length + '개';
 }
 
+// user_id@mdn, e.g. alice@01012345678
+function userTag(u) {
+  return u.mdn ? u.user_id + '@' + u.mdn : u.user_id;
+}
+
 function renderFriends() {
   const list = $('#friend-list');
   list.replaceChildren(...state.friends.map((f) => h('div', { class: 'friend' },
     h('div', { class: 'avatar' }, initial(f.name)),
-    h('div', {}, h('div', {}, f.name + ' ', h('span', { class: 'muted' }, '@' + f.user_id)), h('div', { class: 'muted' }, f.mdn)))));
+    h('div', {}, h('div', {}, f.name), h('div', { class: 'muted' }, userTag(f))))));
   if (!state.friends.length) list.replaceChildren(h('p', { class: 'muted', style: 'padding:8px 12px' }, '아직 친구가 없습니다.'));
   $('#friend-count').textContent = state.friends.length + '명';
+  // Keep friend pickers in open views in sync with the friend list.
+  if (!$('#view-create').hidden) friendChecks($('#create-options'), 'member');
+  if (!$('#view-room').hidden) renderRoom();
 }
 
 function friendChecks(container, name, excludeIds) {
   const opts = state.friends.filter((f) => !(excludeIds || []).includes(f.user_id));
+  const checked = new Set(Array.from(container.querySelectorAll('input:checked')).map((i) => i.value));
   container.replaceChildren(...opts.map((f) => h('label', { class: 'chk' },
-    h('input', { type: 'checkbox', name, value: f.user_id }), f.name + ' ', h('span', { class: 'muted' }, '@' + f.user_id))));
+    h('input', { type: 'checkbox', name, value: f.user_id, checked: checked.has(f.user_id) }), f.name + ' ', h('span', { class: 'muted' }, '@' + f.user_id))));
   if (!opts.length) container.replaceChildren(h('p', { class: 'muted' }, '선택할 수 있는 친구가 없습니다.'));
 }
 function checkedValues(form, name) {
@@ -252,9 +261,14 @@ function setView(view) {
   renderRooms();
 }
 
+function goHome() {
+  if (state.me) setView('home');
+}
+
 function openCreate() {
   const f = $('#view-create');
   f.reset();
+  $('#create-options').replaceChildren();
   friendChecks($('#create-options'), 'member');
   updateRoomIdPreview();
   setView('create');
@@ -444,13 +458,13 @@ function renderFound() {
   else if (f.is_friend) action = h('span', { class: 'pill pill-on' }, '이미 친구');
   else action = h('button', { class: 'btn2 small', type: 'button', onclick: onAddFriend }, '친구 추가');
   box.replaceChildren(h('div', { class: 'avatar' }, initial(f.name)),
-    h('div', { class: 'grow' }, h('div', {}, f.name + ' ', h('span', { class: 'muted' }, '@' + f.user_id)), h('div', { class: 'muted' }, f.mdn)),
+    h('div', { class: 'grow' }, h('div', {}, f.name), h('div', { class: 'muted' }, userTag(f))),
     action);
 }
 
 function setWsStatus(kind, text) {
   const el = $('#ws-status');
-  el.className = 'pill ' + { on: 'pill-on', wait: 'pill-wait', off: 'pill-off' }[kind];
+  el.className = 'pill ws-' + kind + ' ' + { on: 'pill-on', wait: 'pill-wait', down: 'pill-down', off: 'pill-off' }[kind];
   el.textContent = text;
 }
 function wsOpen() { return state.ws && state.ws.readyState === WebSocket.OPEN; }
@@ -471,6 +485,9 @@ function onWsMessage(m) {
       renderRooms();
       if (m.room_id !== state.current) toast(true, '새 메시지', m.room_id + ' · ' + m.from + ': ' + m.text.slice(0, 60));
     }
+  } else if (m.type === 'friend') {
+    loadFriends();
+    if (m.from && m.from !== state.me.user_id) toast(true, '친구', m.from + ' 님이 나를 친구로 추가했습니다.');
   } else if ((m.type === 'invite' || m.type === 'room') && m.room_id) {
     state.joined.add(m.room_id);
     if (m.type === 'invite' && m.from !== state.me.user_id) toast(true, '초대', m.from + ' 님이 ' + m.room_id + ' 방에 초대했습니다.');
@@ -490,7 +507,6 @@ function connectWs() {
   ws.onopen = () => {
     state.wsRetry = 0;
     setWsStatus('on', '실시간 연결됨');
-    addLog('WS /ws (open)', '', 101, '연결됨');
   };
   ws.onmessage = (ev) => {
     let m;
@@ -504,7 +520,7 @@ function connectWs() {
     if (!state.me) return setWsStatus('off', '실시간 꺼짐');
     state.wsRetry += 1;
     const delay = Math.min(30000, 1000 * 2 ** Math.min(state.wsRetry, 5));
-    setWsStatus(state.wsRetry > 3 ? 'off' : 'wait', state.wsRetry > 3 ? '실시간 끊김 (재시도 중)' : '재연결 중');
+    setWsStatus(state.wsRetry > 3 ? 'down' : 'wait', state.wsRetry > 3 ? '실시간 끊김 (재시도 중)' : '재연결 중');
     state.wsTimer = setTimeout(connectWs, delay);
   };
 }
@@ -524,6 +540,8 @@ function init() {
   $('#signup-form').addEventListener('submit', onSignup);
   $('#logout').addEventListener('click', logout);
   $('#toast-close').addEventListener('click', () => show($('#toast'), false));
+  $('#brand').addEventListener('click', goHome);
+  $('#to-home').addEventListener('click', goHome);
   $('#to-create').addEventListener('click', openCreate);
   $('#create-cancel').addEventListener('click', () => setView('home'));
   $('#view-create').addEventListener('submit', onCreate);

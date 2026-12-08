@@ -23,7 +23,8 @@ FROM rockylinux:9
 WORKDIR /app
 
 # tcsh: allows `oc exec ... -- /bin/csh`
-RUN dnf install -y tcsh && dnf clean all
+# ncurses (clear, tput), less, vi, ps: tools for reading logs inside the pod
+RUN dnf install -y tcsh ncurses less vim-minimal procps-ng && dnf clean all
 
 # .so 파일 복사
 COPY --from=builder /usr/local/lib/libhiredis.so* /usr/local/lib/

@@ -236,7 +236,7 @@ static void ws_on_pubsub(const char *channel, size_t channel_len, const char *me
 	char room_id[ROOM_ID_MAX_LEN] = { 0 };
 	bool is_room;
 	size_t prefix, id_len;
-	int fd;
+	int fd, delivered = 0, matched = 0;
 
 	(void)userdata;
 
@@ -272,13 +272,42 @@ static void ws_on_pubsub(const char *channel, size_t channel_len, const char *me
 			if (strcmp(conn->user_id, target) != 0)
 				continue;
 			ws_conn_add_room(conn, room_id);
+			matched++;
 		}
-		(void)ws_send_frame(fd, WS_OP_TEXT, message, message_len);
+		if (ws_send_frame(fd, WS_OP_TEXT, message, message_len) == ZT_RC_OK)
+			delivered++;
 	}
+	/* Queued under g_ws_mutex so it stays ordered with ws_conn_close's unsubscribe. */
+	if (matched > 0 && room_id[0] != '\0')
+		(void)redis_sub_room(room_id, strlen(room_id));
 	pthread_mutex_unlock(&g_ws_mutex);
 
-	if (room_id[0] != '\0')
-		(void)redis_sub_room(room_id, strlen(room_id));
+	LOG_MSG("[pubsub] RECV channel=%.*s len=%zu delivered=%d\n", (int)channel_len, channel,
+		 message_len, delivered);
+}
+
+/* Caller holds g_ws_mutex. */
+static bool ws_user_in_use(const char *user_id)
+{
+	int fd;
+
+	for (fd = 0; fd < MAX_CLIENTS; fd++) {
+		if (g_ws[fd].active && !strcmp(g_ws[fd].user_id, user_id))
+			return true;
+	}
+	return false;
+}
+
+/* Caller holds g_ws_mutex. */
+static bool ws_room_in_use(const char *room_id)
+{
+	int fd;
+
+	for (fd = 0; fd < MAX_CLIENTS; fd++) {
+		if (g_ws[fd].active && ws_conn_has_room(&g_ws[fd], room_id))
+			return true;
+	}
+	return false;
 }
 
 static void ws_load_rooms(ws_conn_t *conn)
@@ -358,13 +387,14 @@ int ws_handshake(int fd, const char *buf, req_t *request)
 		redis_pubsub_set_message_handler(ws_on_pubsub, NULL);
 		g_ws_handler_set = true;
 	}
-	(void)redis_sub_user(conn->user_id, strlen(conn->user_id));
-	for (i = 0; i < conn->room_count; i++)
-		(void)redis_sub_room(conn->rooms[i], strlen(conn->rooms[i]));
 
+	/* Activate and subscribe under one lock so a concurrent close cannot unsubscribe after us. */
 	conn->active = true;
 	pthread_mutex_lock(&g_ws_mutex);
 	g_ws[fd] = *conn;
+	(void)redis_sub_user(conn->user_id, strlen(conn->user_id));
+	for (i = 0; i < conn->room_count; i++)
+		(void)redis_sub_room(conn->rooms[i], strlen(conn->rooms[i]));
 	pthread_mutex_unlock(&g_ws_mutex);
 
 	LOG_MSG("[ws] FD=%d open user=%s rooms=%d\n", fd, conn->user_id, conn->room_count);
@@ -383,9 +413,23 @@ void ws_conn_close(int fd)
 		return;
 
 	pthread_mutex_lock(&g_ws_mutex);
-	if (g_ws[fd].active)
-		LOG_MSG("[ws] FD=%d closed user=%s\n", fd, g_ws[fd].user_id);
-	memset(&g_ws[fd], 0, sizeof(g_ws[fd]));
+	if (g_ws[fd].active) {
+		ws_conn_t old = g_ws[fd];
+		int i;
+
+		LOG_MSG("[ws] FD=%d closed user=%s\n", fd, old.user_id);
+		memset(&g_ws[fd], 0, sizeof(g_ws[fd]));
+
+		/* Drop channels no other local connection still needs. */
+		if (!ws_user_in_use(old.user_id))
+			(void)redis_unsub_user(old.user_id, strlen(old.user_id));
+		for (i = 0; i < old.room_count; i++) {
+			if (!ws_room_in_use(old.rooms[i]))
+				(void)redis_unsub_room(old.rooms[i], strlen(old.rooms[i]));
+		}
+	} else {
+		memset(&g_ws[fd], 0, sizeof(g_ws[fd]));
+	}
 	pthread_mutex_unlock(&g_ws_mutex);
 }
 
@@ -468,6 +512,9 @@ void ws_notify_user(const char *user_id, const char *type, const char *room_id, 
 	reply = redis_cmd("PUBLISH %s %s", channel, payload);
 	if (reply == NULL || reply->type == REDIS_REPLY_ERROR)
 		LOG_MSG("[ws] notify fail: channel=%s\n", channel);
+	else if (reply->type == REDIS_REPLY_INTEGER)
+		LOG_MSG("[pubsub] PUB channel=%s receivers=%lld type=%s room=%s\n", channel,
+			 reply->integer, type, room_id);
 	if (reply)
 		freeReplyObject(reply);
 }

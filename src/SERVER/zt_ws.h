@@ -12,6 +12,7 @@
 
 #define WS_EVT_INVITE "invite" /* invited by someone else */
 #define WS_EVT_ROOM "room"     /* joined or created by self */
+#define WS_EVT_FRIEND "friend" /* friend added; room_id is empty */
 
 bool ws_is_active(int fd);
 void ws_conn_close(int fd);

@@ -276,13 +276,6 @@ int http_login(int socket, const char *buf, req_t *t_request)
 		goto next;
 	}
 
-	rc = redis_sub_user(t_user.user_id, strlen(t_user.user_id));
-	if (rc != ZT_RC_OK) {
-		status = HTTP_INTERNAL_SERVER_ERROR;
-		err_code = ZT_ERR_SERVER_ERROR;
-		goto next;
-	}
-
 	rc = session_create(t_user.user_id, str_session, sizeof(str_session));
 	if (rc != ZT_RC_OK) {
 		status = HTTP_INTERNAL_SERVER_ERROR;
@@ -382,13 +375,7 @@ int http_create_room(int socket, const char *buf, req_t *t_request)
 		goto next;
 	}
 
-	rc = redis_sub_room(t_room.room_id, strlen(t_room.room_id));
-	if (rc != ZT_RC_OK) {
-		status = HTTP_INTERNAL_SERVER_ERROR;
-		err_code = ZT_ERR_SERVER_ERROR;
-		goto next;
-	}
-
+	/* The WS pod subscribes room:<id> when it receives these user events. */
 	ws_notify_user(t_room.creator_id, WS_EVT_ROOM, t_room.room_id, t_room.creator_id);
 	ws_notify_members(t_room.members, WS_EVT_INVITE, t_room.room_id, t_room.creator_id);
 
@@ -544,13 +531,6 @@ int http_join_room(int socket, const char *buf, req_t *t_request)
 			}
 			ws_notify_user(str_user_id, WS_EVT_ROOM, t_room.room_id, str_user_id);
 		}
-	}
-
-	rc = redis_sub_room(t_room.room_id, strlen(t_room.room_id));
-	if (rc != ZT_RC_OK) {
-		status = HTTP_INTERNAL_SERVER_ERROR;
-		err_code = ZT_ERR_SERVER_ERROR;
-		goto next;
 	}
 
 	snprintf(str_data_json, sizeof(str_data_json), JOIN_ROOM_DATA_FMT, t_room.room_id);

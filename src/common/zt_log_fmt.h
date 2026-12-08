@@ -5,12 +5,12 @@
 #include <string.h>
 #include "zt_log_ts.h"
 
-/* 고정 너비: 구분선 '=' 개수 및 한 줄 글자 수 */
+/* Fixed width: number of '=' in a separator and characters per line */
 #define LOG_FMT_WIDTH  52
-#define LOG_FMT_LEFT  14   /* 왼쪽 컬럼(예: Command) 글자 수 */
-#define LOG_FMT_RIGHT 34   /* 오른쪽 컬럼(예: Description) 글자 수 */
+#define LOG_FMT_LEFT  14   /* Left column width (e.g. Command) */
+#define LOG_FMT_RIGHT 34   /* Right column width (e.g. Description) */
 
-/** 구분선 출력 (항상 LOG_FMT_WIDTH개의 '=') */
+/** Prints a separator of LOG_FMT_WIDTH '=' characters */
 #define LOG_FMT_SEP()  do { \
 	ZT_LOG_TIMESTAMP(); \
 	int _i; \
@@ -18,18 +18,18 @@
 	putchar('\n'); \
 } while (0)
 
-/** 두 컬럼 한 줄 (왼쪽 LOG_FMT_LEFT, 오른쪽 LOG_FMT_RIGHT 너비, 공백 패딩) */
+/** One two-column line (LOG_FMT_LEFT / LOG_FMT_RIGHT wide, space padded) */
 #define LOG_FMT_LINE(left, right)  do { \
 	ZT_LOG_TIMESTAMP(); \
 	printf("%-*s %-*s\n", LOG_FMT_LEFT, (left), LOG_FMT_RIGHT, (right)); \
 } while (0)
 
-/** 가운데 제목: "==== ... 텍스트 ... ====" 형태, 전체 너비 LOG_FMT_WIDTH */
+/** Centered title "==== text ====", LOG_FMT_WIDTH wide in total */
 static inline void LOG_FMT_CENTER(const char *msg)
 {
 	int len = (int)strlen(msg);
-	int left = (LOG_FMT_WIDTH - len - 2) / 2;  /* 앞 '=' 개수 */
-	int right = LOG_FMT_WIDTH - len - 2 - left; /* 뒤 '=' 개수 */
+	int left = (LOG_FMT_WIDTH - len - 2) / 2;  /* leading '=' count */
+	int right = LOG_FMT_WIDTH - len - 2 - left; /* trailing '=' count */
 	int i;
 	ZT_LOG_TIMESTAMP();
 	for (i = 0; i < left; i++) putchar('=');

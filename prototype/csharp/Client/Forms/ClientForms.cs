@@ -8,8 +8,8 @@ namespace Client.Forms
   public partial class ClientForm : Form
   {
     private ClientManager manager;
-    private ListBox messages; // 채팅 목록
-    private TextBox messageTxt; // 입력 필드
+    private ListBox messages; // chat log
+    private TextBox messageTxt; // input field
     private TextBox chatNameTxt;
     private TextBox clientNameTxt;
     private TextBox logTxt;
@@ -32,7 +32,7 @@ namespace Client.Forms
 
     private void InitializeUI()
     {
-      // 서버 접속 입력 패널
+      // Server connection input panel
       var serverPanel = new Panel
       {
         Dock = DockStyle.Top,
@@ -94,7 +94,7 @@ namespace Client.Forms
       serverPanel.Controls.Add(btnConnect);
       serverPanel.Controls.Add(btnDisconnect);
 
-      // 로그 & 메시지 영역
+      // Log and message area
       var mainPanel = new Panel
       {
         Dock = DockStyle.Fill

@@ -16,14 +16,14 @@ namespace Common.Network
         IPHostEntry ipHost = Dns.GetHostEntry(host);
         IPAddress ipAddr = IPAddress.Parse("127.0.0.1");
         
-        // TCP 소켓 생성
+        // Create TCP socket
         socket = new(
             addressFamily: AddressFamily.InterNetwork,
             socketType: SocketType.Stream,
             protocolType: ProtocolType.Tcp
         );
 
-        // 엔드포인트 설정
+        // Set endpoint
         endPoint = new IPEndPoint(ipAddr, port);
 
         return socket;

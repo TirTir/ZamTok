@@ -10,7 +10,7 @@ namespace Server
         static void Main()
         {
             ApplicationConfiguration.Initialize();
-            Application.Run(new ServerForm());  // 정확한 클래스 참조
+            Application.Run(new ServerForm());  // fully qualified form class
         }
     }
 }

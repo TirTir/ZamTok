@@ -12,8 +12,10 @@ int main( int argc, char **argv )
 
 	{
 		const char *log_dir = getenv("ZT_LOG_DIR");
+		const char *keep_str = getenv("ZT_LOG_KEEP_DAYS");
+		int keep_days = keep_str && *keep_str ? atoi(keep_str) : 14;
 		if (log_dir && *log_dir)
-			log_file_init(log_dir);
+			log_file_init(log_dir, keep_days);
 	}
 
 	if (argc < 2) {

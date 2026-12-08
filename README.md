@@ -206,7 +206,8 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | `REDIS_HOST` | `127.0.0.1` | Redis 주소 |
 | `REDIS_PORT` | `6379` | Redis 포트 |
 | `ZT_WEB_ROOT` | - | 웹 파일 경로. 없으면 웹 UI를 제공하지 않습니다. 로컬 실행용이며, 배포에서는 web(nginx)이 제공합니다 |
-| `ZT_LOG_DIR` | - | 로그 파일 디렉터리. 지정하면 표준 출력과 함께 `server_<호스트명>_<YYYYMMDD>.log`에도 기록합니다. 배포에서는 PVC `data3-log`가 마운트된 `/app/log`를 씁니다 |
+| `ZT_LOG_DIR` | - | 로그 파일 디렉터리. 지정하면 표준 출력과 함께 `server_<YYYYMMDD>.log`에도 이어서 기록하고, 시작할 때마다 `start pod=<호스트명>` 줄을 남깁니다. 배포에서는 PVC `data3-log`가 마운트된 `/app/log`를 씁니다. 파드 구분 없이 한 파일에 쓰므로 replica는 1개를 전제로 합니다 |
+| `ZT_LOG_KEEP_DAYS` | `14` | 이 일수보다 오래된 `server_*.log`를 서버 시작 시와 날짜가 바뀔 때 삭제합니다. `0`이면 삭제하지 않습니다 |
 
 친구는 화면 왼쪽의 **전화번호로 친구 찾기**에서 추가합니다. 친구 관계는 단방향이라, 서로 방에 초대하려면 양쪽에서 각각 추가해야 합니다.
 

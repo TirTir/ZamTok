@@ -35,6 +35,7 @@ RUN echo "/usr/local/lib" > /etc/ld.so.conf.d/local.conf && \
 # 서버 바이너리 복사
 COPY --from=builder /build/SERVER/release/SERVER /app/server
 RUN chmod +x /app/server
+COPY SERVER/csh/.cshrc /app/.cshrc
 
 EXPOSE 9000
 

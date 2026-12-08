@@ -58,6 +58,7 @@ typedef enum {
 	X(USER_NOT_FOUND, "USER_NOT_FOUND", "user not found") \
 	X(ROOM_NOT_FOUND, "ROOM_NOT_FOUND", "room not found") \
 	X(WRONG_PASSWORD, "WRONG_PASSWORD", "wrong password") \
+	X(INVALID_CREDENTIALS, "INVALID_CREDENTIALS", "invalid user_id or password") \
 	X(USER_ALREADY_EXISTS, "USER_ALREADY_EXISTS", "user already exists") \
 	X(MDN_ALREADY_EXISTS, "MDN_ALREADY_EXISTS", "mdn already exists") \
 	X(ROOM_ALREADY_EXISTS, "ROOM_ALREADY_EXISTS", "room already exists") \

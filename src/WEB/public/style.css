@@ -38,6 +38,8 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; background: #EEF0
 .pill-on { background: #E6F4EA; color: #146C2E; }
 .pill-wait { background: #FFF4E0; color: #8A4B00; }
 .pill-down { background: #FDECEC; color: #A61B1B; }
+.form-err { margin: 0; padding: 10px 12px; border-radius: 8px; background: #FDECEC; color: #7A1010; border: 1px solid #F5C2C2; font-size: 14px; }
+.inp.inp-err { border-color: #D93025; box-shadow: 0 0 0 2px rgba(217, 48, 37, .15); }
 #ws-status { display: inline-flex; align-items: center; gap: 6px; }
 #ws-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #9AA0AC; }
 #ws-status.ws-on::before { background: #1E9E4A; animation: ws-blink 1.6s ease-in-out infinite; }

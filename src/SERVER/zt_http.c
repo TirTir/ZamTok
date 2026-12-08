@@ -263,16 +263,19 @@ int http_login(int socket, const char *buf, req_t *t_request)
 		}
 	}
 
+	/* Same response for unknown user and wrong password, so accounts cannot be probed. */
 	rc = redis_user_get(t_user.user_id, &t_stored_user);
 	if (rc != ZT_RC_OK) {
+		LOG_MSG("[login] fail: user=%s reason=user_not_found\n", t_user.user_id);
 		status = HTTP_UNAUTHORIZED;
-		err_code = ZT_ERR_USER_NOT_FOUND;
+		err_code = ZT_ERR_INVALID_CREDENTIALS;
 		goto next;
 	}
 
 	if (strcmp(t_stored_user.password, t_user.password) != 0) {
+		LOG_MSG("[login] fail: user=%s reason=wrong_password\n", t_user.user_id);
 		status = HTTP_UNAUTHORIZED;
-		err_code = ZT_ERR_WRONG_PASSWORD;
+		err_code = ZT_ERR_INVALID_CREDENTIALS;
 		goto next;
 	}
 

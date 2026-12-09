@@ -347,7 +347,7 @@ function roomItem(r) {
   const unread = state.unread[r.room_id];
   const open = canEnter(r.room_id);
   let sub;
-  if (last) sub = (last.from === state.me.user_id ? '나' : last.from) + ': ' + last.text;
+  if (last) sub = (last.from === state.me.user_id ? '나' : displayName(last.from)) + ': ' + last.text;
   else sub = typeLabel(r.room_type) + ' · 방장 ' + r.user_id;
 
   let mark = null;

@@ -178,11 +178,12 @@ Access Token과 Refresh Token은 OpenSSL에서 제공하는 `RAND_bytes()`를 �
 |---|---|
 | `src/SERVER/` | C 서버 (epoll, HTTP 파서, Redis 연동) |
 | `src/CLIENT/` | C 터미널 클라이언트 (K8s 테스트용) |
-| `src/WEB/public/` | 웹 클라이언트 (Vanilla JS) |
+| `src/WEB/public/` | 웹 클라이언트 (Vanilla JS). 화면 구성은 [docs/README.md](docs/README.md) |
 | `src/WEB/nginx/` | web 이미지의 nginx 설정 템플릿 (`/api/` 프록시) |
 | `src/common/` | 서버와 클라이언트가 함께 쓰는 헤더 |
 | `src/release/` | Dockerfile (`Dockerfile-server`, `Dockerfile-web`, `Dockerfile-client`), 빌드 결과물 |
 | `pkg/helm/zamtok/` | Helm 차트 (redis, server, web) |
+| `docs/` | 웹 클라이언트 화면 구성, WebSocket ping 문서 |
 | `prototype/csharp/` | 초기 C# WinForms 프로토타입 (보관용, 현재 사용 안 함) |
 
 ## 로컬 실행
@@ -210,7 +211,7 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | `ZT_LOG_MAX_MB` | `100` | 로그 파일 하나의 최대 크기(MB). 넘으면 `<N>`을 하나 올려 새 파일에 씁니다. 재시작하면 그날의 마지막 파일에 이어서 씁니다 |
 | `ZT_LOG_KEEP_DAYS` | `14` | 이 일수보다 오래된 로그 파일(이전 형식 `server_*.log` 포함)을 서버 시작 시와 날짜가 바뀔 때 삭제합니다. `0`이면 삭제하지 않습니다 |
 
-친구는 화면 왼쪽의 **전화번호로 친구 찾기**에서 추가합니다. 한쪽이 추가하면 양쪽 모두의 친구 목록에 등록됩니다.
+친구는 **친구** 탭의 `+ 친구 추가`나 검색창에서 전화번호로 찾아 추가합니다. 한쪽이 추가하면 양쪽 모두의 친구 목록에 등록됩니다.
 
 ## API
 
@@ -230,7 +231,7 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | GET | `/room/messages?room_id=&session_id=` | 최근 메시지 50개 조회 |
 | GET | `/user?mdn=&session_id=` | 전화번호로 사용자 검색 (`is_friend`, `is_me` 포함) |
 | POST | `/friend` | 친구 추가 (`session_id`, `mdn`), 단방향 |
-| GET | `/ws?session_id=` | WebSocket 연결. `message`, `invite`, `room` 이벤트 수신 |
+| GET | `/ws?session_id=` | WebSocket 연결. `message`, `invite`, `room`, `friend` 이벤트 수신. 서버가 30초마다 ping을 보냅니다 |
 
 ## 배포 (CI/CD, Helm)
 

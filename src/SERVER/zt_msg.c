@@ -86,7 +86,7 @@ static int msg_check_access(const char *session, const char *room_id, char *user
 		return ZT_RC_FAIL;
 	}
 
-	if (redis_room_get(room_id, &room) != ZT_RC_OK) {
+	if (redis_room_get(room_id, &room, NULL, 0) != ZT_RC_OK) {
 		*status = HTTP_NOT_FOUND;
 		*err = ZT_ERR_ROOM_NOT_FOUND;
 		return ZT_RC_FAIL;

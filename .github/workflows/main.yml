@@ -3,7 +3,7 @@ name: Docker Image CI
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # Base image version; bump together with ARG BASE_TAG in src/release/Dockerfile-server
-  BASE_TAG: 0.1.0
+  BASE_TAG: 0.2.0
 
 on:
   push:

@@ -20,7 +20,8 @@ SRCS = zt_main.c \
        zt_msg.c \
        zt_ws.c \
        zt_friend.c \
-       zt_logfile.c
+       zt_logfile.c \
+       zt_pwd.c
 
 OBJDIR := $(RELEASE_DIR)
 OBJS = $(SRCS:%.c=$(OBJDIR)/%.o)
@@ -42,7 +43,7 @@ $(OBJDIR)/%.o: %.c | $(OBJDIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 $(RELEASE_DIR)/$(TARGET_NAME): $(OBJS) | $(OBJDIR)
-	$(CC) $(CFLAGS) -o $@ $^ -lpthread -lhiredis
+	$(CC) $(CFLAGS) -o $@ $^ -lpthread -lhiredis -lcrypt
 
 clean:
 	$(RM) $(OBJS) $(RELEASE_DIR)/$(TARGET_NAME)

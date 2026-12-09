@@ -1,6 +1,6 @@
 # Tools and hiredis come from the base images (Dockerfile-base).
 ARG BASE_IMAGE=docker.io/tirtir0827/zamtok-base
-ARG BASE_TAG=0.1.0
+ARG BASE_TAG=0.2.0
 
 FROM ${BASE_IMAGE}:${BASE_TAG}-builder AS builder
 

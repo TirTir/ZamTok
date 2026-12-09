@@ -141,9 +141,23 @@ static int http_make_room_id(const char *room_id, const char *user_id, char *out
 	return ZT_RC_OK;
 }
 
+/* Rehashes a plaintext password saved before hashing; failure keeps the old value. */
+static void http_upgrade_pwd(int (*set_pwd)(const char *, const char *), const char *kind,
+			     const char *id, const char *plain)
+{
+	char str_hash[PWD_HASH_MAX_LEN];
+
+	if (pwd_hash(plain, str_hash, sizeof(str_hash)) != ZT_RC_OK || set_pwd(id, str_hash) != ZT_RC_OK) {
+		LOG_MSG("[pwd] %s=%s upgrade fail\n", kind, id);
+		return;
+	}
+	LOG_MSG("[pwd] %s=%s upgraded to hash\n", kind, id);
+}
+
 int http_join(int socket, const char *buf, req_t *t_request)
 {
 	user_t t_user = {0};
+	char str_pwd_hash[PWD_HASH_MAX_LEN] = {0};
 	res_t *pt_response = NULL;
 	char str_data_json[USER_ID_MAX_LEN + MDN_MAX_LEN + 48] = {0};
 	const char *pstr_body = NULL;
@@ -202,7 +216,15 @@ int http_join(int socket, const char *buf, req_t *t_request)
 		goto next;
 	}
 
-	rc = redis_user_save(&t_user);
+	rc = pwd_hash(t_user.password, str_pwd_hash, sizeof(str_pwd_hash));
+	explicit_bzero(t_user.password, sizeof(t_user.password));
+	if (rc != ZT_RC_OK) {
+		status = HTTP_INTERNAL_SERVER_ERROR;
+		err_code = ZT_ERR_SERVER_ERROR;
+		goto next;
+	}
+
+	rc = redis_user_save(&t_user, str_pwd_hash);
 	if (rc != ZT_RC_OK) {
 		status = HTTP_INTERNAL_SERVER_ERROR;
 		err_code = ZT_ERR_SERVER_ERROR;
@@ -230,6 +252,8 @@ int http_login(int socket, const char *buf, req_t *t_request)
 {
 	user_t t_user = {0};
 	user_t t_stored_user = {0};
+	char str_stored_pwd[PWD_HASH_MAX_LEN] = {0};
+	bool b_legacy = false;
 	char str_session[SESSION_TOKEN_SIZE] = {0};
 	char str_data_json[USER_ID_MAX_LEN + USER_NAME_MAX_LEN + SESSION_TOKEN_SIZE + 64] = {0};
 	res_t *pt_response = NULL;
@@ -264,18 +288,25 @@ int http_login(int socket, const char *buf, req_t *t_request)
 	}
 
 	/* Same response for unknown user and wrong password, so accounts cannot be probed. */
-	rc = redis_user_get(t_user.user_id, &t_stored_user);
+	rc = redis_user_get(t_user.user_id, &t_stored_user, str_stored_pwd, sizeof(str_stored_pwd));
 	if (rc != ZT_RC_OK) {
+		pwd_burn(t_user.password);
+		explicit_bzero(t_user.password, sizeof(t_user.password));
 		LOG_MSG("[login] fail: user=%s reason=user_not_found\n", t_user.user_id);
 		status = HTTP_UNAUTHORIZED;
 		err_code = ZT_ERR_INVALID_CREDENTIALS;
 		goto next;
 	}
 
-	if (strcmp(t_stored_user.password, t_user.password) != 0) {
-		LOG_MSG("[login] fail: user=%s reason=wrong_password\n", t_user.user_id);
-		status = HTTP_UNAUTHORIZED;
-		err_code = ZT_ERR_INVALID_CREDENTIALS;
+	rc = pwd_verify(t_user.password, str_stored_pwd, &b_legacy);
+	if (rc == 1 && b_legacy)
+		http_upgrade_pwd(redis_user_set_pwd, "user", t_user.user_id, t_user.password);
+	explicit_bzero(t_user.password, sizeof(t_user.password));
+	if (rc != 1) {
+		LOG_MSG("[login] fail: user=%s reason=%s\n", t_user.user_id,
+			rc == 0 ? "wrong_password" : "verify_error");
+		status = rc == 0 ? HTTP_UNAUTHORIZED : HTTP_INTERNAL_SERVER_ERROR;
+		err_code = rc == 0 ? ZT_ERR_INVALID_CREDENTIALS : ZT_ERR_SERVER_ERROR;
 		goto next;
 	}
 
@@ -307,6 +338,7 @@ next:
 int http_create_room(int socket, const char *buf, req_t *t_request)
 {
 	room_t t_room = {0};
+	char str_pwd_hash[PWD_HASH_MAX_LEN] = {0};
 	res_t *pt_response = NULL;
 	char str_raw_room_id[ROOM_ID_MAX_LEN] = {0};
 	char str_data_json[(ROOM_ID_MAX_LEN * 2) + 64] = {0};
@@ -371,7 +403,15 @@ int http_create_room(int socket, const char *buf, req_t *t_request)
 	}
 	snprintf(t_room.channel_id, sizeof(t_room.channel_id), "%s", t_room.room_id);
 
-	rc = redis_room_save(&t_room);
+	rc = pwd_hash(t_room.password, str_pwd_hash, sizeof(str_pwd_hash));
+	explicit_bzero(t_room.password, sizeof(t_room.password));
+	if (rc != ZT_RC_OK) {
+		status = HTTP_INTERNAL_SERVER_ERROR;
+		err_code = ZT_ERR_SERVER_ERROR;
+		goto next;
+	}
+
+	rc = redis_room_save(&t_room, str_pwd_hash);
 	if (rc != ZT_RC_OK) {
 		status = (rc == ZT_RC_CTX) ? HTTP_CONFLICT : HTTP_INTERNAL_SERVER_ERROR;
 		err_code = (rc == ZT_RC_CTX) ? ZT_ERR_ROOM_ALREADY_EXISTS : ZT_ERR_SERVER_ERROR;
@@ -434,7 +474,7 @@ int http_search_room(int socket, const char *buf, req_t *t_request)
 		char str_room_id[ROOM_ID_MAX_LEN];
 
 		snprintf(str_room_id, sizeof(str_room_id), "%s", t_room.room_id);
-		rc = redis_room_get(str_room_id, &t_room);
+		rc = redis_room_get(str_room_id, &t_room, NULL, 0);
 	}
 	if (rc != ZT_RC_OK) {
 		status = HTTP_NOT_FOUND;
@@ -467,6 +507,8 @@ int http_join_room(int socket, const char *buf, req_t *t_request)
 {
 	room_t t_room = {0};
 	room_t t_stored_room = {0};
+	char str_stored_pwd[PWD_HASH_MAX_LEN] = {0};
+	bool b_legacy = false;
 	res_t *pt_response = NULL;
 	char str_data_json[ROOM_ID_MAX_LEN + 32] = {0};
 	const char *pstr_body = NULL;
@@ -499,16 +541,20 @@ int http_join_room(int socket, const char *buf, req_t *t_request)
 		}
 	}
 
-	rc = redis_room_get(t_room.room_id, &t_stored_room);
+	rc = redis_room_get(t_room.room_id, &t_stored_room, str_stored_pwd, sizeof(str_stored_pwd));
 	if (rc != ZT_RC_OK) {
 		status = HTTP_NOT_FOUND;
 		err_code = ZT_ERR_ROOM_NOT_FOUND;
 		goto next;
 	}
 
-	if (strcmp(t_stored_room.password, t_room.password) != 0) {
-		status = HTTP_UNAUTHORIZED;
-		err_code = ZT_ERR_WRONG_PASSWORD;
+	rc = pwd_verify(t_room.password, str_stored_pwd, &b_legacy);
+	if (rc == 1 && b_legacy)
+		http_upgrade_pwd(redis_room_set_pwd, "room", t_room.room_id, t_room.password);
+	explicit_bzero(t_room.password, sizeof(t_room.password));
+	if (rc != 1) {
+		status = rc == 0 ? HTTP_UNAUTHORIZED : HTTP_INTERNAL_SERVER_ERROR;
+		err_code = rc == 0 ? ZT_ERR_WRONG_PASSWORD : ZT_ERR_SERVER_ERROR;
 		goto next;
 	}
 

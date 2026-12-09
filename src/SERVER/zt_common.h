@@ -43,6 +43,7 @@
 #include "zt_session.h"
 #include "zt_msg.h"
 #include "zt_ws.h"
+#include "zt_pwd.h"
 
 #define MAX_EVENTS 64
 #define CONTENT_TYPE_MAX_LEN 16

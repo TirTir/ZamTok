@@ -97,7 +97,6 @@
         <svg><use href="#i-search"/></svg>
         <label class="grow"><span class="sr">친구 전화번호</span><input name="mdn" inputmode="numeric" maxlength="15" placeholder="전화번호로 친구 찾기" autocomplete="off" required></label>
       </form>
-      <div id="friend-found" class="found" hidden></div>
       <div id="friend-list" class="list"></div>
     </section>
   </aside>
@@ -108,6 +107,47 @@
       <h2>대화를 선택하세요</h2>
       <p class="muted">왼쪽 목록에서 방을 고르거나 새 채팅을 시작할 수 있어요.</p>
       <button id="home-create" class="btn" type="button">+ 새 채팅 시작</button>
+    </div>
+
+    <div id="view-friends" class="empty" hidden>
+      <div class="empty-art"><svg><use href="#i-users"/></svg></div>
+      <h2>친구와 대화를 시작해 보세요</h2>
+      <p class="muted">친구를 선택하거나 새로운 친구를 추가할 수 있어요.</p>
+      <button id="friends-add" class="btn" type="button">+ 친구 추가</button>
+    </div>
+
+    <div id="view-friend-add" class="create" hidden>
+      <div class="conv-head">
+        <button id="friend-add-back" class="icon-btn" type="button" aria-label="뒤로"><svg><use href="#i-back"/></svg></button>
+        <div class="grow"><h2>친구 추가</h2><span class="muted">전화번호로 ZamTok 사용자를 찾아요.</span></div>
+      </div>
+      <div class="create-body stack">
+        <form id="friend-add-form" class="gate-row wide-row">
+          <label class="grow"><span class="sr">전화번호</span><input class="inp" name="mdn" inputmode="numeric" maxlength="15" placeholder="01012345678" autocomplete="off" required></label>
+          <button class="btn" type="submit">찾기</button>
+        </form>
+        <p class="hint">숫자만 입력하세요. 상대가 가입할 때 등록한 번호여야 해요.</p>
+        <div id="friend-found" class="found-card" hidden></div>
+      </div>
+    </div>
+
+    <div id="view-friend" class="create" hidden>
+      <div class="conv-head">
+        <button id="friend-back" class="icon-btn" type="button" aria-label="뒤로"><svg><use href="#i-back"/></svg></button>
+        <div class="grow"><h2>프로필</h2></div>
+      </div>
+      <div class="friend-card">
+        <div id="fv-avatar" class="avatar xl"></div>
+        <div class="profile-name"><b id="fv-name"></b><span id="fv-id" class="muted"></span></div>
+        <div id="fv-actions" class="fv-actions">
+          <button id="fv-chat" class="btn" type="button"><svg><use href="#i-chat"/></svg>1:1 채팅</button>
+          <button id="fv-group" class="btn2" type="button"><svg><use href="#i-users"/></svg>그룹 채팅 만들기</button>
+        </div>
+        <ul class="info fv-info">
+          <li id="fv-mdn-row"><svg><use href="#i-phone"/></svg><div><b id="fv-mdn"></b><span>전화번호</span></div></li>
+          <li><svg><use href="#i-user"/></svg><div><b id="fv-uid"></b><span>아이디</span></div></li>
+        </ul>
+      </div>
     </div>
 
     <form id="view-create" class="create" hidden>
@@ -176,16 +216,6 @@
       </form>
     </div>
 
-    <div id="profile-friend" class="profile-body" hidden>
-      <div id="pf-avatar" class="avatar xl"></div>
-      <div class="profile-name"><b id="pf-name"></b><span class="muted">친구</span></div>
-      <h3>정보</h3>
-      <ul class="info">
-        <li><svg><use href="#i-phone"/></svg><div><b id="pf-mdn"></b><span>전화번호</span></div></li>
-        <li><svg><use href="#i-user"/></svg><div><b id="pf-id"></b><span>아이디</span></div></li>
-      </ul>
-      <button id="pf-chat" class="btn" type="button">1:1 채팅 만들기</button>
-    </div>
   </aside>
 </div>
 

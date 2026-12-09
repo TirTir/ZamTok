@@ -268,7 +268,7 @@ function saveMuted() { localStorage.setItem('zt_muted', JSON.stringify([...state
 function logout() {
   sessionStorage.removeItem('zt_me');
   closeWs();
-  Object.assign(state, { me: null, session: null, friends: [], rooms: [], current: null, roomInfo: {}, messages: {}, unread: {}, found: null, selFriend: null });
+  Object.assign(state, { me: null, session: null, friends: [], rooms: [], current: null, roomInfo: {}, messages: {}, unread: {}, found: null, selFriend: null, chatRoom: null });
   updateTitle();
   renderFound();
   state.joined = new Set();
@@ -321,6 +321,21 @@ function setNav(nav) {
   renderProfile();
 }
 
+function onNav(nav) {
+  if (nav === state.nav) return;
+  if (nav === 'friends') {
+    state.chatRoom = state.current;
+    setNav('friends');
+    showFriendView();
+  } else {
+    const room = state.chatRoom;
+    state.chatRoom = null;
+    setNav('chats');
+    if (room) openRoom(room);
+    else setView('home');
+  }
+}
+
 function setFilter(filter) {
   state.filter = filter;
   document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b.dataset.filter === filter));
@@ -365,25 +380,101 @@ function userTag(u) {
   return u.mdn ? u.user_id + '@' + u.mdn : u.user_id;
 }
 
-function renderFriends() {
-  const list = $('#friend-list');
-  list.replaceChildren(...state.friends.map((f) => h('button', {
-    class: 'item' + (state.selFriend === f.user_id ? ' on' : ''), type: 'button', onclick: () => selectFriend(f.user_id),
+function friendItem(f, tag) {
+  return h('button', {
+    class: 'item' + (state.selFriend === f.user_id ? ' on' : ''), type: 'button', 'data-id': f.user_id, onclick: () => selectFriend(f.user_id),
   },
   avatar(f.name, f.user_id),
-  h('span', { class: 'txt' }, h('span', { class: 'name' }, f.name), h('span', { class: 'sub' }, '@' + f.user_id)))));
-  if (!state.friends.length) list.replaceChildren(h('p', { class: 'list-empty' }, '아직 친구가 없어요. 전화번호로 찾아보세요.'));
+  h('span', { class: 'txt' }, h('span', { class: 'name' }, f.name), h('span', { class: 'sub' }, '@' + f.user_id)),
+  tag ? h('span', { class: 'tag' }, tag) : null);
+}
+
+function renderFriends() {
+  const list = $('#friend-list');
+  const friends = state.friends.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  list.replaceChildren(
+    h('p', { class: 'list-label' }, '내 프로필'),
+    friendItem(state.me, '나'),
+    h('p', { class: 'list-label' }, '친구 ' + friends.length),
+    ...friends.map((f) => friendItem(f)));
+  if (!friends.length) list.appendChild(h('p', { class: 'list-empty' }, '아직 친구가 없어요. 전화번호로 찾아보세요.'));
   $('#friend-count').textContent = state.friends.length + '명';
-  // Keep friend pickers in open views in sync with the friend list.
+  // Keep views that depend on the friend list in sync.
   if (!$('#view-create').hidden) friendChecks($('#create-options'), 'member');
   if (!$('#view-room').hidden) renderRoom();
+  if (!$('#view-friend').hidden) showFriendView();
+  if (state.found) renderFound();
   renderProfile();
+}
+
+function friendById(id) {
+  if (state.me && id === state.me.user_id) return state.me;
+  return state.friends.find((f) => f.user_id === id) || null;
 }
 
 function selectFriend(userId) {
   state.selFriend = userId;
-  state.profileOpen = true;
+  setNav('friends');
+  showFriendView();
+}
+
+// Friend tab center: the selected profile, or the empty state.
+function showFriendView() {
+  const f = state.selFriend && friendById(state.selFriend);
+  if (!f) {
+    state.selFriend = null;
+    setView('friends');
+    renderFriends();
+    return;
+  }
+  const me = f.user_id === state.me.user_id;
+  setAvatar($('#fv-avatar'), f.name, f.user_id);
+  $('#fv-name').textContent = f.name;
+  $('#fv-id').textContent = '@' + f.user_id;
+  $('#fv-uid').textContent = f.user_id;
+  $('#fv-mdn').textContent = f.mdn || '';
+  show($('#fv-mdn-row'), !!f.mdn);
+  show($('#fv-actions'), !me);
+  if ($('#view-friend').hidden) setView('friend');
+  // Not renderFriends(): it calls back into this function.
+  $('#friend-list').querySelectorAll('.item').forEach((el) => el.classList.toggle('on', el.dataset.id === f.user_id));
+}
+
+function closeFriendView() {
+  state.selFriend = null;
+  state.found = null;
+  setView('friends');
   renderFriends();
+}
+
+function openFriendAdd(mdn) {
+  setNav('friends');
+  state.selFriend = null;
+  state.found = null;
+  setView('friend-add');
+  renderFriends();
+  renderFound();
+  const input = fld($('#friend-add-form'), 'mdn');
+  input.value = mdn || '';
+  if (mdn) findFriend(mdn);
+  else input.focus();
+}
+
+// Opens the existing 1:1 room with this friend, or the create form if none.
+async function chatWith(friendId) {
+  const mine = state.me.user_id;
+  const candidates = state.rooms.filter((r) => r.room_type === '1:1' && (r.user_id === mine || r.user_id === friendId));
+  await Promise.all(candidates.filter((r) => !state.roomInfo[r.room_id]).map(async (r) => {
+    const res = await api('GET', '/room?id=' + encodeURIComponent(r.room_id));
+    const members = res.success && res.data ? parseMembers(res.data.members) : null;
+    if (members) state.roomInfo[r.room_id] = { members };
+  }));
+  const room = candidates.find((r) => {
+    const ids = roomMemberIds(r.room_id);
+    return ids.includes(mine) && ids.includes(friendId);
+  });
+  if (room) openRoom(room.room_id);
+  else openCreate([friendId], '1:1');
 }
 
 function friendChecks(container, name, excludeIds, preselect) {
@@ -398,38 +489,29 @@ function checkedValues(form, name) {
   return Array.from(form.querySelectorAll('input[name="' + name + '"]:checked')).map((i) => i.value);
 }
 
+const VIEWS = ['home', 'create', 'room', 'friends', 'friend-add', 'friend'];
+
 function setView(view) {
-  show($('#view-home'), view === 'home');
-  show($('#view-create'), view === 'create');
-  show($('#view-room'), view === 'room');
-  $('#app').classList.toggle('in-chat', view !== 'home');
+  VIEWS.forEach((v) => show($('#view-' + v), v === view));
+  $('#app').classList.toggle('in-chat', view !== 'home' && view !== 'friends');
   if (view !== 'room') state.current = null;
   renderRooms();
   renderProfile();
 }
 
 function goHome() {
-  if (state.me) setView('home');
+  if (!state.me) return;
+  if (state.nav === 'friends') closeFriendView();
+  else setView('home');
 }
 
-// Room info when a room is open on the chat tab; friend info on the friend tab.
+// Room info panel, shown only while a room is open.
 function renderProfile() {
   if (!state.me) return;
-  const friend = state.nav === 'friends' && state.friends.find((f) => f.user_id === state.selFriend);
   const room = state.nav === 'chats' && state.current && canEnter(state.current);
-  show($('#profile'), state.profileOpen && !!(friend || room));
-  show($('#profile-friend'), !!friend);
-  show($('#profile-room'), !!room && !friend);
+  show($('#profile'), state.profileOpen && !!room);
+  show($('#profile-room'), !!room);
   $('#info-toggle').setAttribute('aria-pressed', String(state.profileOpen));
-  if (friend) {
-    $('#profile-title').textContent = '프로필';
-    setAvatar($('#pf-avatar'), friend.name, friend.user_id);
-    $('#pf-name').textContent = friend.name;
-    $('#pf-mdn').textContent = friend.mdn || '-';
-    $('#pf-id').textContent = friend.user_id;
-  } else if (room) {
-    $('#profile-title').textContent = '정보';
-  }
 }
 
 function openCreate(preselect, type) {
@@ -648,6 +730,14 @@ async function onSend(e) {
 async function onFindFriend(e) {
   e.preventDefault();
   const mdn = fld(e.target, 'mdn').value.trim();
+  if (e.target.id === 'friend-form') {
+    e.target.reset();
+    return openFriendAdd(mdn);
+  }
+  findFriend(mdn);
+}
+
+async function findFriend(mdn) {
   if (!/^[0-9]{1,15}$/.test(mdn)) return toast(false, 'INVALID_PARAMS', '전화번호는 숫자만 입력하세요.');
   const res = await api('GET', '/user?mdn=' + encodeURIComponent(mdn) + '&session_id=' + encodeURIComponent(state.session));
   state.found = res.success ? res.data : null;
@@ -662,9 +752,10 @@ async function onAddFriend() {
   toastRes(res, target.name + ' 님을 친구로 추가했어요.');
   if (!res.success) return;
   state.found = null;
-  $('#friend-form').reset();
+  $('#friend-add-form').reset();
   renderFound();
-  loadFriends();
+  await loadFriends();
+  selectFriend(target.user_id);
 }
 
 function renderFound() {
@@ -672,9 +763,10 @@ function renderFound() {
   const f = state.found;
   show(box, !!f);
   if (!f) return box.replaceChildren();
+  const isFriend = f.is_friend || state.friends.some((x) => x.user_id === f.user_id);
   let action;
-  if (f.is_me) action = h('span', { class: 'tag' }, '나');
-  else if (f.is_friend) action = h('span', { class: 'tag' }, '이미 친구');
+  if (f.is_me) action = h('button', { class: 'btn2 small', type: 'button', onclick: () => selectFriend(state.me.user_id) }, '내 프로필');
+  else if (isFriend) action = h('button', { class: 'btn2 small', type: 'button', onclick: () => selectFriend(f.user_id) }, '프로필 보기');
   else action = h('button', { class: 'btn small', type: 'button', onclick: onAddFriend }, '친구 추가');
   box.replaceChildren(avatar(f.name, f.user_id),
     h('div', { class: 'grow' }, h('div', {}, h('b', {}, f.name)), h('div', { class: 'muted' }, userTag(f))),
@@ -771,8 +863,8 @@ function init() {
   $('#signup-form').addEventListener('submit', onSignup);
   $('#logout').addEventListener('click', logout);
   $('#toast-close').addEventListener('click', () => show($('#toast'), false));
-  $('#nav-chats').addEventListener('click', () => setNav('chats'));
-  $('#nav-friends').addEventListener('click', () => setNav('friends'));
+  $('#nav-chats').addEventListener('click', () => onNav('chats'));
+  $('#nav-friends').addEventListener('click', () => onNav('friends'));
   $('#nav-log').addEventListener('click', () => setLogOpen($('#log-box').hidden));
   $('#log-close').addEventListener('click', () => setLogOpen(false));
   $('#log-clear').addEventListener('click', () => $('#log-list').replaceChildren());
@@ -792,7 +884,12 @@ function init() {
     else state.muted.add(state.current);
     saveMuted();
   });
-  $('#pf-chat').addEventListener('click', () => openCreate([state.selFriend], '1:1'));
+  $('#friends-add').addEventListener('click', () => openFriendAdd());
+  $('#friend-add-back').addEventListener('click', closeFriendView);
+  $('#friend-back').addEventListener('click', closeFriendView);
+  $('#friend-add-form').addEventListener('submit', onFindFriend);
+  $('#fv-chat').addEventListener('click', () => chatWith(state.selFriend));
+  $('#fv-group').addEventListener('click', () => openCreate([state.selFriend], '1:N'));
   $('#join-gate').addEventListener('submit', onJoin);
   $('#invite-form').addEventListener('submit', onInvite);
   $('#send-form').addEventListener('submit', onSend);

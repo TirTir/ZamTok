@@ -123,6 +123,17 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; background: #EDF1
 .item .read { color: var(--brand); }
 .unread { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .found { display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 10px 12px; border: 1px solid #CDE6DA; background: #F4FAF7; border-radius: 12px; }
+.found-card { display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); background: var(--surface); border-radius: 16px; }
+.found-card .grow b { font-size: 16px; }
+.list-label { padding: 12px 12px 4px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.wide-row { max-width: none; }
+.friend-card { flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 24px; }
+.friend-card .avatar.xl { width: 136px; height: 136px; font-size: 52px; border-radius: 36px; }
+.friend-card .profile-name b { font-size: 22px; }
+.fv-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.fv-actions .btn, .fv-actions .btn2 { display: inline-flex; align-items: center; gap: 8px; }
+.fv-actions svg { width: 18px; height: 18px; }
+.fv-info { width: 100%; max-width: 360px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
 .tag { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-strong); }
 
 /* Conversation */

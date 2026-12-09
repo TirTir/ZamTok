@@ -206,7 +206,7 @@ int socket_event_loop( int socket )
 
 	while(1)
 	{
-		n = epoll_wait( epfd, tEvents, MAX_EVENTS, -1 );
+		n = epoll_wait( epfd, tEvents, MAX_EVENTS, WS_PING_TICK_MS );
 		if( n < 0 )
 		{
 			if( errno == EINTR )
@@ -217,6 +217,8 @@ int socket_event_loop( int socket )
 				goto close_event;
 			}
         }
+
+		ws_ping_tick();
 
 		for( i = 0; i < n; i++ )
 		{

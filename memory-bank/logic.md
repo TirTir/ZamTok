@@ -40,6 +40,7 @@
 - **`ws_send_frame` is non-blocking with a 200 ms wait**: a stuck client is shut down, never allowed to stall others; the event loop then closes it.
 - **Password buffers are 16 bytes** (`PASSWORD_MAX_LEN`); stored hashes are about 73 bytes and travel in separate `PWD_HASH_MAX_LEN` buffers. `redis_*_get()` never fills `password`.
 - **`redis_user_save()` and `redis_room_save()` take the hash**: passing plaintext would store it unhashed.
+- **Log routing is by line tag** (`log_classify()` in `zt_logfile.c`): `[redis]`/`[pubsub]` go to `redis/`, `[chat]` goes to `chat/` with the tag stripped, the rest to `server/`. A multi-line block must carry the tag on every line and be written in one `LOG_MSG` call (`msg_log_chat()`); `LOG_*` macros lock stdout so threads do not interleave a timestamp and its text.
 - **Logs mask `password` and `session_id`** by key name; a new secret field needs an entry in `g_log_secret_keys[]`.
 - **`MAX_CLIENTS` 100** is both the fd limit for connection slots and the size of the WS table.
 - **Single-threaded handlers**: a slow Redis call (2 s timeout) stalls all requests.

@@ -3,6 +3,7 @@
 > Language: English only.
 > Scope: who each component talks to, and the facts about each link that the code does not show.
 > Do not copy request/response bodies or structs -- name the handler or header.
+> Shared wire format (`src/common/`): `base-context/wire-format.md`.
 > Route list: README.md "API". WS event table: docs/README.md "실시간 수신".
 
 ## SERVER
@@ -42,20 +43,6 @@ The key `room:<id>` (hash) and the channel `room:<id>` share a name but live in 
 | Base image `zamtok-base:<BASE_TAG>` | `Dockerfile-server` ARG and `main.yml` | `0.2.0` adds libxcrypt; the two tags must match |
 | runs as random non-root UID | OpenShift | `/app` is read-only; shell history goes to `/tmp` |
 | Redis args `--appendonly yes --appendfsync no --save ""` | `templates/redis.yaml:33` (hardcoded) | see Contracts "Redis durability" |
-
-## Wire Format (shared)
-Contracts shared by SERVER, CLIENT and WEB that no single component enforces.
-
-| Header (`src/common/`) | Used by | Holds |
-|---|---|---|
-| `zt_chat.h` | SERVER, CLIENT | Field length limits, `user_t` / `room_t` / `friend_t`, CLIENT request prototypes |
-| `zt_log_fmt.h`, `zt_log_ts.h` | SERVER, CLIENT | Timestamped stdout log helpers |
-
-- **Field limits**: `user_id`, `name`, `password`, `mdn`, `session_id` are 16-byte buffers (15 chars + NUL); message text 256; room id 64. Changing a limit in `zt_chat.h` changes both binaries, but WEB has no matching client-side limit -- check server validation and the UI together.
-- **CLIENT protocol**: CLIENT sends the same HTTP/JSON requests as the browser (raw sockets, hand-built JSON); not a separate binary protocol. API changes must be mirrored in `src/CLIENT/zt_chat.c`.
-- **Path prefix**: clients behind nginx use `/api/...`; direct clients (CLIENT, local run) may use bare paths. Server must keep accepting both.
-- **Auth**: `session_id` travels as a query parameter or JSON field, not an `Authorization` header.
-- **WebSocket**: server pings every 30s; browsers answer automatically. Events are JSON with `type` in {`message`, `invite`, `room`, `friend`}. A sender also receives its own `message` via Pub/Sub; WEB relies on this to render sent messages.
 
 ## Contracts
 - **WEB / nginx**: server accepts both `/api/<path>` and `/<path>`. WS idle timeout upstream is 3600s in nginx; the server still pings every 30s because an outer proxy (OpenShift route / ingress) cut idle WS at about 60s. Source: observed 2026-12-08 in Redis logs; the outer proxy was not inspected.

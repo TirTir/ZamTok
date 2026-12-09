@@ -133,7 +133,7 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; background: #EDF1
 .fv-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .fv-actions .btn, .fv-actions .btn2 { display: inline-flex; align-items: center; gap: 8px; }
 .fv-actions svg { width: 18px; height: 18px; }
-.fv-info { width: 100%; max-width: 360px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.info.fv-info { width: 100%; max-width: 360px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
 .tag { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-strong); }
 
 /* Conversation */
@@ -222,7 +222,7 @@ code { font-family: ui-monospace, "JetBrains Mono", monospace; background: #EDF1
 }
 @media (max-width: 760px) {
   .rail { width: 60px; }
-  .list-pane { width: auto; flex: 1; }
+  .list-pane { width: auto; flex: 1; min-width: 0; }
   .app.in-chat .list-pane { display: none; }
   .app:not(.in-chat) .chat-pane { display: none; }
   .back { display: inline-flex; }

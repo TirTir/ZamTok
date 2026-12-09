@@ -7,135 +7,192 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="topbar">
-  <button id="brand" class="brand" type="button" title="홈으로">
-    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="4" width="24" height="17" rx="6" fill="#2457D6"></rect><path d="M9 21 L8 26 L14 21" fill="#2457D6"></path><circle cx="10" cy="12.5" r="1.6" fill="#fff"></circle><circle cx="14" cy="12.5" r="1.6" fill="#fff"></circle><circle cx="18" cy="12.5" r="1.6" fill="#fff"></circle></svg>
-    <span>ZamTok</span>
-  </button>
-  <span id="ws-status" class="pill pill-off" title="실시간 연결 상태">실시간 꺼짐</span>
-  <div class="spacer"></div>
-  <div id="user-box" class="user-box" hidden>
-    <div id="user-avatar" class="avatar"></div>
-    <div class="user-text"><b id="user-name"></b><span id="user-id"></span></div>
-    <button id="logout" class="btn2" type="button">로그아웃</button>
-  </div>
-</header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="8.5" cy="10.5" r="1.2" fill="currentColor"/><circle cx="12" cy="10.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="10.5" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .7 3.2 2.4 3.5 5.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 10l3 2.5L7 15M12.5 15H17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.5 3.5h3l1.5 4-2 1.3a11 11 0 0 0 6.2 6.2l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 20.5c.8-4 3.7-6 7.5-6s6.7 2 7.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 4L7 20M17 4l-2 16M4.5 9h16M3.5 15h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M4 18h16l1-10-5 4-4-6-4 6-5-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M2.5 12.5l4 4 8-9M10.5 16.5l1 0.5 8-9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 
 <div id="toast" class="toast" role="status" hidden>
   <b id="toast-code"></b><span id="toast-text"></span>
-  <button id="toast-close" class="btn2 small" type="button">닫기</button>
+  <button id="toast-close" class="icon-btn small" type="button" aria-label="알림 닫기"><svg><use href="#i-close"/></svg></button>
 </div>
 
-<main class="layout">
-  <section id="auth" class="auth">
-    <div class="card auth-card">
-      <h1>ZamTok에 오신 것을 환영합니다</h1>
-      <div class="tabs" role="tablist">
-        <button id="tab-login" class="tab on" type="button" role="tab" aria-selected="true">로그인</button>
-        <button id="tab-signup" class="tab" type="button" role="tab" aria-selected="false">회원가입</button>
-      </div>
-      <form id="login-form" class="stack">
-        <label class="lbl">아이디 (user_id)<input class="inp" name="user_id" maxlength="15" autocomplete="username" required></label>
-        <label class="lbl">비밀번호<input class="inp" name="password" type="password" maxlength="15" autocomplete="current-password" required></label>
-        <p class="form-err" role="alert" hidden></p>
-        <button class="btn" type="submit">로그인</button>
-      </form>
-      <form id="signup-form" class="stack" hidden>
-        <label class="lbl">아이디 (user_id)<input class="inp" name="user_id" maxlength="15" required></label>
-        <label class="lbl">이름<input class="inp" name="name" maxlength="15" required></label>
-        <label class="lbl">비밀번호<input class="inp" name="password" type="password" maxlength="15" required></label>
-        <label class="lbl">전화번호 (mdn)<input class="inp" name="mdn" inputmode="numeric" maxlength="15" placeholder="01012345678" required></label>
-        <p class="hint">모든 항목은 최대 15자, 큰따옴표(")는 쓸 수 없습니다.</p>
-        <p class="form-err" role="alert" hidden></p>
-        <button class="btn" type="submit">가입하기</button>
-      </form>
+<section id="auth" class="auth">
+  <div class="auth-card">
+    <div class="auth-brand"><span class="logo"><svg><use href="#i-chat"/></svg></span><b>ZamTok</b></div>
+    <h1>다시 만나서 반가워요</h1>
+    <div class="tabs" role="tablist">
+      <button id="tab-login" class="tab on" type="button" role="tab" aria-selected="true">로그인</button>
+      <button id="tab-signup" class="tab" type="button" role="tab" aria-selected="false">회원가입</button>
     </div>
-  </section>
-
-  <aside id="sidebar" class="sidebar" hidden>
-    <div class="row nav-row">
-      <button id="to-home" class="btn2" type="button">홈</button>
-      <button id="to-create" class="btn grow" type="button">+ 새 채팅방 만들기</button>
-    </div>
-    <form id="search-form" class="row">
-      <label class="grow"><span class="sr">방 ID 검색</span><input class="inp" name="q" placeholder="방 ID로 검색 (예: study_alice)" required></label>
-      <button class="btn2" type="submit">검색</button>
+    <form id="login-form" class="stack">
+      <label class="lbl">아이디<input class="inp" name="user_id" maxlength="15" autocomplete="username" required></label>
+      <label class="lbl">비밀번호<input class="inp" name="password" type="password" maxlength="15" autocomplete="current-password" required></label>
+      <p class="form-err" role="alert" hidden></p>
+      <button class="btn" type="submit">로그인</button>
     </form>
-    <section class="card list-card">
-      <div class="list-head"><h2>채팅방</h2><span id="room-count" class="muted"></span><div class="spacer"></div><button id="refresh-rooms" class="btn2 small" type="button">새로고침</button></div>
-      <div id="room-list"></div>
-    </section>
-    <section class="card list-card">
-      <div class="list-head"><h2>친구</h2><span id="friend-count" class="muted"></span></div>
-      <form id="friend-form" class="row friend-add">
-        <label class="grow"><span class="sr">친구 전화번호</span><input class="inp" name="mdn" inputmode="numeric" maxlength="15" placeholder="전화번호로 친구 찾기" required></label>
-        <button class="btn2" type="submit">찾기</button>
+    <form id="signup-form" class="stack" hidden>
+      <label class="lbl">아이디<input class="inp" name="user_id" maxlength="15" required></label>
+      <label class="lbl">이름<input class="inp" name="name" maxlength="15" required></label>
+      <label class="lbl">비밀번호<input class="inp" name="password" type="password" maxlength="15" required></label>
+      <label class="lbl">전화번호<input class="inp" name="mdn" inputmode="numeric" maxlength="15" placeholder="01012345678" required></label>
+      <p class="hint">모든 항목은 최대 15자, 큰따옴표(")는 쓸 수 없어요.</p>
+      <p class="form-err" role="alert" hidden></p>
+      <button class="btn" type="submit">가입하기</button>
+    </form>
+  </div>
+</section>
+
+<div id="app" class="app" hidden>
+  <nav class="rail" aria-label="메뉴">
+    <button id="nav-chats" class="rail-btn on" type="button" title="채팅" aria-label="채팅"><svg><use href="#i-chat"/></svg><span id="rail-unread" class="rail-dot" hidden></span></button>
+    <button id="nav-friends" class="rail-btn" type="button" title="친구" aria-label="친구"><svg><use href="#i-users"/></svg></button>
+    <div class="spacer"></div>
+    <button id="nav-log" class="rail-btn" type="button" title="API 요청 로그" aria-label="API 요청 로그"><svg><use href="#i-terminal"/></svg></button>
+    <button id="logout" class="rail-btn" type="button" title="로그아웃" aria-label="로그아웃"><svg><use href="#i-logout"/></svg></button>
+    <div class="me" title="">
+      <div id="user-avatar" class="avatar"></div>
+      <span id="ws-dot" class="status-dot off"></span>
+    </div>
+  </nav>
+
+  <aside class="list-pane">
+    <section id="pane-chats" class="pane">
+      <div class="pane-head">
+        <h1>메시지</h1>
+        <button id="to-create" class="btn small" type="button">+ 새 채팅</button>
+      </div>
+      <form id="search-form" class="search">
+        <svg><use href="#i-search"/></svg>
+        <label class="grow"><span class="sr">방 ID 검색</span><input name="q" placeholder="방 ID로 검색 후 Enter" autocomplete="off" required></label>
       </form>
-      <div id="friend-found" class="friend found" hidden></div>
-      <div id="friend-list"></div>
+      <div class="seg" role="tablist" aria-label="방 필터">
+        <button class="seg-btn on" type="button" data-filter="all">전체</button>
+        <button class="seg-btn" type="button" data-filter="mine">참여 중</button>
+        <button class="seg-btn" type="button" data-filter="1:1">1:1</button>
+        <button class="seg-btn" type="button" data-filter="1:N">그룹</button>
+      </div>
+      <div class="list-meta"><span id="room-count"></span><span id="ws-status" class="ws-text">실시간 꺼짐</span><button id="refresh-rooms" class="icon-btn small" type="button" title="새로고침" aria-label="방 목록 새로고침"><svg><use href="#i-refresh"/></svg></button></div>
+      <div id="room-list" class="list"></div>
+    </section>
+
+    <section id="pane-friends" class="pane" hidden>
+      <div class="pane-head"><h1>친구</h1><span id="friend-count" class="count"></span></div>
+      <form id="friend-form" class="search">
+        <svg><use href="#i-search"/></svg>
+        <label class="grow"><span class="sr">친구 전화번호</span><input name="mdn" inputmode="numeric" maxlength="15" placeholder="전화번호로 친구 찾기" autocomplete="off" required></label>
+      </form>
+      <div id="friend-found" class="found" hidden></div>
+      <div id="friend-list" class="list"></div>
     </section>
   </aside>
 
-  <section id="panel" class="card panel" hidden>
+  <main class="chat-pane">
     <div id="view-home" class="empty">
-      <h2>채팅방을 선택하세요</h2>
-      <p class="muted">왼쪽 목록에서 방을 고르거나, 방 ID로 검색하거나, 새 방을 만들 수 있습니다.</p>
+      <div class="empty-art"><svg><use href="#i-chat"/></svg></div>
+      <h2>대화를 선택하세요</h2>
+      <p class="muted">왼쪽 목록에서 방을 고르거나 새 채팅을 시작할 수 있어요.</p>
+      <button id="home-create" class="btn" type="button">+ 새 채팅 시작</button>
     </div>
 
-    <form id="view-create" class="stack create" hidden>
-      <div><h2>새 채팅방</h2><p class="muted">멤버는 친구 중에서만 고를 수 있습니다.</p></div>
-      <label class="lbl">방 이름 (room_id)<input class="inp" name="room_id" maxlength="40" required></label>
-      <p class="hint">실제 저장 ID: <code id="room-id-preview"></code></p>
-      <label class="lbl">입장 비밀번호<input class="inp" name="password" type="password" maxlength="15" required></label>
-      <fieldset class="stack"><legend class="lbl">방 유형</legend>
-        <div class="grid2">
-          <label class="chk"><input type="radio" name="room_type" value="1:1">1:1 <span class="muted">친구 정확히 1명</span></label>
-          <label class="chk"><input type="radio" name="room_type" value="1:N" checked>1:N <span class="muted">친구 1명 이상</span></label>
-        </div>
-      </fieldset>
-      <fieldset class="stack"><legend class="lbl">멤버 선택</legend><div id="create-options" class="stack"></div></fieldset>
-      <div class="row"><button class="btn" type="submit">방 만들기</button><button id="create-cancel" class="btn2" type="button">취소</button></div>
+    <form id="view-create" class="create" hidden>
+      <div class="conv-head">
+        <button id="create-cancel" class="icon-btn" type="button" aria-label="취소"><svg><use href="#i-back"/></svg></button>
+        <div class="grow"><h2>새 채팅방</h2><span class="muted">멤버는 친구 중에서만 고를 수 있어요.</span></div>
+      </div>
+      <div class="create-body stack">
+        <label class="lbl">방 이름<input class="inp" name="room_id" maxlength="40" required></label>
+        <p class="hint">실제 저장 ID: <code id="room-id-preview"></code></p>
+        <label class="lbl">입장 비밀번호<input class="inp" name="password" type="password" maxlength="15" required></label>
+        <fieldset class="stack"><legend class="lbl">방 유형</legend>
+          <div class="grid2">
+            <label class="chk"><input type="radio" name="room_type" value="1:1">1:1 <span class="muted">친구 1명</span></label>
+            <label class="chk"><input type="radio" name="room_type" value="1:N" checked>그룹 <span class="muted">친구 1명 이상</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="stack"><legend class="lbl">멤버 선택</legend><div id="create-options" class="stack"></div></fieldset>
+        <button class="btn" type="submit">방 만들기</button>
+      </div>
     </form>
 
     <div id="view-room" class="room" hidden>
-      <div class="room-head">
-        <div class="grow"><h2 id="room-title"></h2><span id="room-meta" class="muted"></span></div>
-        <button id="room-close" class="btn2" type="button">닫기</button>
-      </div>
+      <header class="conv-head">
+        <button id="room-close" class="icon-btn back" type="button" aria-label="목록으로"><svg><use href="#i-back"/></svg></button>
+        <div id="room-avatar" class="avatar lg"></div>
+        <div class="grow conv-title"><h2 id="room-title"></h2><span id="room-meta"></span></div>
+        <button id="info-toggle" class="icon-btn" type="button" title="정보" aria-label="방 정보" aria-pressed="true"><svg><use href="#i-info"/></svg></button>
+      </header>
       <form id="join-gate" class="empty">
-        <h3>비밀번호가 필요한 방입니다</h3>
-        <div class="row narrow">
+        <div class="empty-art"><svg><use href="#i-lock"/></svg></div>
+        <h2>비밀번호가 필요한 방이에요</h2>
+        <div class="gate-row">
           <label class="grow"><span class="sr">방 비밀번호</span><input class="inp" name="password" type="password" placeholder="방 비밀번호" required></label>
           <button class="btn" type="submit">입장</button>
         </div>
       </form>
       <div id="room-body" class="room-body" hidden>
-        <div class="chat">
-          <ol id="messages" class="messages" aria-live="polite"></ol>
-          <form id="send-form" class="row composer">
-            <label class="grow"><span class="sr">메시지</span><input class="inp" name="text" maxlength="300" autocomplete="off" placeholder="메시지 입력" required></label>
-            <button class="btn" type="submit">전송</button>
-          </form>
-        </div>
-        <div class="room-side">
-          <h3>멤버</h3>
-          <ul id="members" class="members"></ul>
-          <form id="invite-form" class="stack">
-            <h3>친구 초대</h3>
-            <div id="invite-options" class="stack"></div>
-            <button class="btn2" type="submit">초대 보내기</button>
-          </form>
-        </div>
+        <ol id="messages" class="messages" aria-live="polite"></ol>
+        <form id="send-form" class="composer">
+          <label class="grow"><span class="sr">메시지</span><input name="text" maxlength="300" autocomplete="off" placeholder="메시지를 입력하세요" required></label>
+          <button class="send" type="submit" aria-label="전송"><svg><use href="#i-send"/></svg></button>
+        </form>
       </div>
     </div>
-  </section>
+  </main>
 
-  <details id="log-box" class="log" open>
-    <summary>API 요청 로그</summary>
-    <button id="log-clear" class="btn-dark" type="button">지우기</button>
-    <div id="log-list"></div>
-  </details>
-</main>
+  <aside id="profile" class="profile-pane" hidden>
+    <div class="profile-head"><h2 id="profile-title">정보</h2><button id="profile-close" class="icon-btn" type="button" aria-label="정보 닫기"><svg><use href="#i-close"/></svg></button></div>
+
+    <div id="profile-room" class="profile-body" hidden>
+      <div id="pr-avatar" class="avatar xl"></div>
+      <div class="profile-name"><b id="pr-name"></b><span id="pr-type" class="muted"></span></div>
+      <h3>정보</h3>
+      <ul class="info">
+        <li><svg><use href="#i-crown"/></svg><div><b id="pr-owner"></b><span>방장</span></div></li>
+        <li><svg><use href="#i-hash"/></svg><div><b id="pr-channel"></b><span>채널</span></div></li>
+        <li class="toggle-row"><svg><use href="#i-bell"/></svg><b>알림</b><label class="switch"><input id="notify-toggle" type="checkbox" checked><span></span><span class="sr">알림 받기</span></label></li>
+      </ul>
+      <h3>멤버 <span id="pr-member-count" class="muted"></span></h3>
+      <ul id="members" class="members"></ul>
+      <form id="invite-form" class="stack invite">
+        <h3>친구 초대</h3>
+        <div id="invite-options" class="stack"></div>
+        <button class="btn2" type="submit">초대 보내기</button>
+      </form>
+    </div>
+
+    <div id="profile-friend" class="profile-body" hidden>
+      <div id="pf-avatar" class="avatar xl"></div>
+      <div class="profile-name"><b id="pf-name"></b><span class="muted">친구</span></div>
+      <h3>정보</h3>
+      <ul class="info">
+        <li><svg><use href="#i-phone"/></svg><div><b id="pf-mdn"></b><span>전화번호</span></div></li>
+        <li><svg><use href="#i-user"/></svg><div><b id="pf-id"></b><span>아이디</span></div></li>
+      </ul>
+      <button id="pf-chat" class="btn" type="button">1:1 채팅 만들기</button>
+    </div>
+  </aside>
+</div>
+
+<aside id="log-box" class="log" hidden>
+  <div class="log-head"><b>API 요청 로그</b><div class="spacer"></div><button id="log-clear" class="btn-dark" type="button">지우기</button><button id="log-close" class="btn-dark" type="button" aria-label="로그 닫기">닫기</button></div>
+  <div id="log-list"></div>
+</aside>
 <script src="app.js"></script>
 </body>
 </html>

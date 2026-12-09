@@ -42,6 +42,11 @@ const state = {
   ws: null,
   wsRetry: 0,
   wsTimer: null,
+  nav: 'chats',
+  filter: 'all',
+  profileOpen: true,
+  selFriend: null,
+  muted: new Set(),
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -199,7 +204,7 @@ async function onSignup(e) {
   let res;
   await submitWith(f, async () => { res = await api('POST', '/join', body); });
   if (!res.success) return showFormError(f, res.code, ERR_KO[res.code] || res.message);
-  toast(true, 'SUCCESS', '가입 완료! 이제 로그인하세요.');
+  toast(true, 'SUCCESS', '가입했어요! 이제 로그인하세요.');
   if (res.success) {
     clearFormError(f);
     f.reset();
@@ -208,23 +213,75 @@ async function onSignup(e) {
   }
 }
 
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function icon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.appendChild(use);
+  return svg;
+}
+
+// Stable pastel color per id.
+function avClass(key) {
+  let n = 0;
+  for (const ch of String(key || '')) n = (n * 31 + ch.codePointAt(0)) >>> 0;
+  return 'av-' + (n % 6);
+}
+function avatar(label, key, size) {
+  return h('span', { class: 'avatar ' + (size || '') + ' ' + avClass(key || label), 'aria-hidden': 'true' }, initial(label));
+}
+function setAvatar(el, label, key) {
+  el.className = el.className.replace(/\bav-\d\b/g, '').trim() + ' ' + avClass(key || label);
+  el.textContent = initial(label);
+}
+
+function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
+function fmtTime(ts) {
+  return new Date(ts * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+}
+function fmtListTime(ts) {
+  const d = new Date(ts * 1000);
+  const now = new Date();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (sameDay(d, now)) return fmtTime(ts);
+  if (sameDay(d, y)) return '어제';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+function fmtDay(ts) {
+  const d = new Date(ts * 1000);
+  const now = new Date();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (sameDay(d, now)) return '오늘';
+  if (sameDay(d, y)) return '어제';
+  return d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+}
+function typeLabel(t) { return t === '1:1' ? '1:1' : t === '1:N' ? '그룹' : (t || '?'); }
+
+function loadMuted() {
+  try { return new Set(JSON.parse(localStorage.getItem('zt_muted') || '[]')); } catch (_) { return new Set(); }
+}
+function saveMuted() { localStorage.setItem('zt_muted', JSON.stringify([...state.muted])); }
+
 function logout() {
   sessionStorage.removeItem('zt_me');
   closeWs();
-  Object.assign(state, { me: null, session: null, friends: [], rooms: [], current: null, roomInfo: {}, messages: {}, unread: {}, found: null });
+  Object.assign(state, { me: null, session: null, friends: [], rooms: [], current: null, roomInfo: {}, messages: {}, unread: {}, found: null, selFriend: null });
   updateTitle();
   renderFound();
   state.joined = new Set();
   show($('#auth'), true);
-  ['#sidebar', '#panel', '#user-box'].forEach((s) => show($(s), false));
+  show($('#app'), false);
 }
 
 async function enterApp() {
   show($('#auth'), false);
-  ['#sidebar', '#panel', '#user-box'].forEach((s) => show($(s), true));
-  $('#user-name').textContent = state.me.name;
-  $('#user-id').textContent = '@' + state.me.user_id;
-  $('#user-avatar').textContent = initial(state.me.name);
+  show($('#app'), true);
+  setAvatar($('#user-avatar'), state.me.name, state.me.user_id);
+  $('.me').title = state.me.name + ' (@' + state.me.user_id + ')';
+  setNav('chats');
   setView('home');
   await Promise.all([loadFriends(), loadRooms()]);
   connectWs();
@@ -250,18 +307,57 @@ function canEnter(roomId) {
   const member = info && Array.isArray(info.members) && info.members.includes(state.me.user_id);
   return isOwner(room) || member || state.joined.has(roomId);
 }
+function lastMsg(roomId) {
+  const list = state.messages[roomId];
+  return list && list.length ? list[list.length - 1] : null;
+}
+
+function setNav(nav) {
+  state.nav = nav;
+  $('#nav-chats').classList.toggle('on', nav === 'chats');
+  $('#nav-friends').classList.toggle('on', nav === 'friends');
+  show($('#pane-chats'), nav === 'chats');
+  show($('#pane-friends'), nav === 'friends');
+  renderProfile();
+}
+
+function setFilter(filter) {
+  state.filter = filter;
+  document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b.dataset.filter === filter));
+  renderRooms();
+}
+
+function roomItem(r) {
+  const last = lastMsg(r.room_id);
+  const unread = state.unread[r.room_id];
+  const open = canEnter(r.room_id);
+  let sub;
+  if (last) sub = (last.from === state.me.user_id ? '나' : last.from) + ': ' + last.text;
+  else sub = typeLabel(r.room_type) + ' · 방장 ' + r.user_id;
+
+  let mark = null;
+  if (unread) mark = h('span', { class: 'unread', 'aria-label': '읽지 않은 메시지 ' + unread + '개' }, unread > 99 ? '99+' : unread);
+  else if (!open) mark = h('span', { class: 'lock', title: '비밀번호 필요' }, icon('lock'));
+  else if (last && last.from === state.me.user_id) mark = h('span', { class: 'read' }, icon('check'));
+
+  return h('button', { class: 'item' + (state.current === r.room_id ? ' on' : ''), type: 'button', onclick: () => openRoom(r.room_id) },
+    avatar(r.room_id, r.room_id),
+    h('span', { class: 'txt' }, h('span', { class: 'name' }, r.room_id), h('span', { class: 'sub' }, sub)),
+    h('span', { class: 'side' }, h('span', {}, last && last.ts ? fmtListTime(last.ts) : typeLabel(r.room_type)), mark));
+}
 
 function renderRooms() {
+  const f = state.filter;
+  const rooms = state.rooms
+    .filter((r) => f === 'all' || (f === 'mine' ? canEnter(r.room_id) : r.room_type === f))
+    .map((r, i) => ({ r, i, ts: (lastMsg(r.room_id) || {}).ts || 0 }))
+    .sort((a, b) => b.ts - a.ts || a.i - b.i)
+    .map((x) => x.r);
   const list = $('#room-list');
-  list.replaceChildren(...state.rooms.map((r) => h('button', {
-    class: 'item' + (state.current === r.room_id ? ' on' : ''), type: 'button', onclick: () => openRoom(r.room_id),
-  },
-  h('span', { class: 'type' }, r.room_type),
-  h('span', { class: 'txt' }, h('span', { class: 'name' }, r.room_id), h('span', { class: 'muted' }, '방장 ' + r.user_id)),
-  state.unread[r.room_id] ? h('span', { class: 'unread', 'aria-label': '읽지 않은 메시지 ' + state.unread[r.room_id] + '개' }, state.unread[r.room_id]) : null,
-  h('span', { class: 'pill ' + (canEnter(r.room_id) ? 'pill-on' : 'pill-off') }, canEnter(r.room_id) ? '입장 가능' : '잠김'))));
-  if (!state.rooms.length) list.replaceChildren(h('p', { class: 'muted', style: 'padding:8px 12px' }, '방이 없습니다.'));
-  $('#room-count').textContent = state.rooms.length + '개';
+  list.replaceChildren(...rooms.map(roomItem));
+  if (!rooms.length) list.replaceChildren(h('p', { class: 'list-empty' }, state.rooms.length ? '조건에 맞는 방이 없어요.' : '아직 방이 없어요.'));
+  $('#room-count').textContent = '방 ' + rooms.length + '개';
+  show($('#rail-unread'), Object.values(state.unread).some(Boolean));
 }
 
 // user_id@mdn, e.g. alice@01012345678
@@ -271,22 +367,32 @@ function userTag(u) {
 
 function renderFriends() {
   const list = $('#friend-list');
-  list.replaceChildren(...state.friends.map((f) => h('div', { class: 'friend' },
-    h('div', { class: 'avatar' }, initial(f.name)),
-    h('div', {}, h('div', {}, f.name), h('div', { class: 'muted' }, userTag(f))))));
-  if (!state.friends.length) list.replaceChildren(h('p', { class: 'muted', style: 'padding:8px 12px' }, '아직 친구가 없습니다.'));
+  list.replaceChildren(...state.friends.map((f) => h('button', {
+    class: 'item' + (state.selFriend === f.user_id ? ' on' : ''), type: 'button', onclick: () => selectFriend(f.user_id),
+  },
+  avatar(f.name, f.user_id),
+  h('span', { class: 'txt' }, h('span', { class: 'name' }, f.name), h('span', { class: 'sub' }, '@' + f.user_id)))));
+  if (!state.friends.length) list.replaceChildren(h('p', { class: 'list-empty' }, '아직 친구가 없어요. 전화번호로 찾아보세요.'));
   $('#friend-count').textContent = state.friends.length + '명';
   // Keep friend pickers in open views in sync with the friend list.
   if (!$('#view-create').hidden) friendChecks($('#create-options'), 'member');
   if (!$('#view-room').hidden) renderRoom();
+  renderProfile();
 }
 
-function friendChecks(container, name, excludeIds) {
+function selectFriend(userId) {
+  state.selFriend = userId;
+  state.profileOpen = true;
+  renderFriends();
+}
+
+function friendChecks(container, name, excludeIds, preselect) {
   const opts = state.friends.filter((f) => !(excludeIds || []).includes(f.user_id));
-  const checked = new Set(Array.from(container.querySelectorAll('input:checked')).map((i) => i.value));
+  const checked = new Set(Array.from(container.querySelectorAll('input:checked')).map((i) => i.value).concat(preselect || []));
   container.replaceChildren(...opts.map((f) => h('label', { class: 'chk' },
-    h('input', { type: 'checkbox', name, value: f.user_id, checked: checked.has(f.user_id) }), f.name + ' ', h('span', { class: 'muted' }, '@' + f.user_id))));
-  if (!opts.length) container.replaceChildren(h('p', { class: 'muted' }, '선택할 수 있는 친구가 없습니다.'));
+    h('input', { type: 'checkbox', name, value: f.user_id, checked: checked.has(f.user_id) }),
+    avatar(f.name, f.user_id, 'sm'), f.name, h('span', { class: 'muted' }, '@' + f.user_id))));
+  if (!opts.length) container.replaceChildren(h('p', { class: 'muted' }, '선택할 수 있는 친구가 없어요.'));
 }
 function checkedValues(form, name) {
   return Array.from(form.querySelectorAll('input[name="' + name + '"]:checked')).map((i) => i.value);
@@ -296,21 +402,46 @@ function setView(view) {
   show($('#view-home'), view === 'home');
   show($('#view-create'), view === 'create');
   show($('#view-room'), view === 'room');
+  $('#app').classList.toggle('in-chat', view !== 'home');
   if (view !== 'room') state.current = null;
   renderRooms();
+  renderProfile();
 }
 
 function goHome() {
   if (state.me) setView('home');
 }
 
-function openCreate() {
+// Room info when a room is open on the chat tab; friend info on the friend tab.
+function renderProfile() {
+  if (!state.me) return;
+  const friend = state.nav === 'friends' && state.friends.find((f) => f.user_id === state.selFriend);
+  const room = state.nav === 'chats' && state.current && canEnter(state.current);
+  show($('#profile'), state.profileOpen && !!(friend || room));
+  show($('#profile-friend'), !!friend);
+  show($('#profile-room'), !!room && !friend);
+  $('#info-toggle').setAttribute('aria-pressed', String(state.profileOpen));
+  if (friend) {
+    $('#profile-title').textContent = '프로필';
+    setAvatar($('#pf-avatar'), friend.name, friend.user_id);
+    $('#pf-name').textContent = friend.name;
+    $('#pf-mdn').textContent = friend.mdn || '-';
+    $('#pf-id').textContent = friend.user_id;
+  } else if (room) {
+    $('#profile-title').textContent = '정보';
+  }
+}
+
+function openCreate(preselect, type) {
   const f = $('#view-create');
   f.reset();
+  if (type) f.querySelector('input[name="room_type"][value="' + type + '"]').checked = true;
   $('#create-options').replaceChildren();
-  friendChecks($('#create-options'), 'member');
+  friendChecks($('#create-options'), 'member', null, preselect);
   updateRoomIdPreview();
+  setNav('chats');
   setView('create');
+  fld(f, 'room_id').focus();
 }
 function updateRoomIdPreview() {
   $('#room-id-preview').textContent = (fld($('#view-create'), 'room_id').value.trim() || '<room_id>') + '_' + state.me.user_id;
@@ -322,12 +453,12 @@ async function onCreate(e) {
   const members = checkedValues(f, 'member');
   const room_type = fld(f, 'room_type').value;
   const body = { room_id: fld(f, 'room_id').value.trim(), password: fld(f, 'password').value, user_id: state.me.user_id, room_type, members: members.join(',') };
-  if (hasQuote(body.room_id, body.password)) return toast(false, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없습니다.');
-  if (room_type === '1:1' && members.length !== 1) return toast(false, 'INVALID_PARAMS', '1:1 방은 친구를 정확히 1명 골라야 합니다.');
+  if (hasQuote(body.room_id, body.password)) return toast(false, 'INVALID_PARAMS', '큰따옴표(")와 역슬래시(\\)는 쓸 수 없어요.');
+  if (room_type === '1:1' && members.length !== 1) return toast(false, 'INVALID_PARAMS', '1:1 방은 친구를 정확히 1명 골라야 해요.');
   if (room_type === '1:N' && members.length < 1) return toast(false, 'INVALID_PARAMS', '친구를 1명 이상 고르세요.');
 
   const res = await api('POST', '/room', body);
-  toastRes(res, '방이 만들어졌습니다.');
+  toastRes(res, '방을 만들었어요.');
   if (!res.success) return;
   const roomId = (res.data && res.data.room_id) || body.room_id + '_' + state.me.user_id;
   state.joined.add(roomId);
@@ -341,6 +472,7 @@ async function onSearch(e) {
   const res = await api('GET', '/room?id=' + encodeURIComponent(q));
   if (!res.success) return toastRes(res);
   if (!state.rooms.some((r) => r.room_id === q)) await loadRooms();
+  e.target.reset();
   openRoom(q, res.data);
 }
 
@@ -350,26 +482,48 @@ function parseMembers(v) {
   return null;
 }
 
+function roomHeader(roomId) {
+  const room = state.rooms.find((r) => r.room_id === roomId) || { room_id: roomId, user_id: '?', room_type: '?' };
+  const info = state.roomInfo[roomId];
+  const count = info ? roomMemberIds(roomId).length : 0;
+  $('#room-title').textContent = roomId;
+  setAvatar($('#room-avatar'), roomId, roomId);
+  $('#room-meta').textContent = typeLabel(room.room_type) + (count ? ' · 멤버 ' + count + '명' : '') + ' · 방장 ' + room.user_id;
+}
+
 async function openRoom(roomId, searchData) {
+  setNav('chats');
   state.current = roomId;
   delete state.unread[roomId];
   updateTitle();
-  const room = state.rooms.find((r) => r.room_id === roomId) || { room_id: roomId, user_id: '?', room_type: '?' };
-  $('#room-title').textContent = roomId;
-  $('#room-meta').textContent = room.room_type + ' · 방장 ' + room.user_id + ' · 채널 room:' + roomId;
+  roomHeader(roomId);
   setView('room');
   state.current = roomId;
   renderRooms();
+  renderRoom();
 
   let data = searchData;
   if (!data) {
     const res = await api('GET', '/room?id=' + encodeURIComponent(roomId));
     data = res.success ? res.data : null;
   }
+  if (state.current !== roomId) return;
   const members = data ? parseMembers(data.members) : null;
   if (members) state.roomInfo[roomId] = { members };
+  roomHeader(roomId);
   renderRoom();
   if (canEnter(roomId)) loadHistory(roomId);
+}
+
+function roomMemberIds(roomId) {
+  const room = state.rooms.find((r) => r.room_id === roomId);
+  const info = state.roomInfo[roomId];
+  return [room ? room.user_id : null].concat(info ? info.members : []).filter((v, i, a) => v && a.indexOf(v) === i);
+}
+function displayName(id) {
+  if (id === state.me.user_id) return state.me.name;
+  const f = state.friends.find((x) => x.user_id === id);
+  return f ? f.name : id;
 }
 
 function renderRoom() {
@@ -379,19 +533,30 @@ function renderRoom() {
   const open = canEnter(roomId);
   show($('#join-gate'), !open);
   show($('#room-body'), open);
+  renderProfile();
   if (!open) return;
 
+  setAvatar($('#pr-avatar'), roomId, roomId);
+  $('#pr-name').textContent = roomId;
+  $('#pr-type').textContent = typeLabel(room ? room.room_type : '?') + ' 채팅방';
+  $('#pr-owner').textContent = room ? displayName(room.user_id) + ' (@' + room.user_id + ')' : '?';
+  $('#pr-channel').textContent = 'room:' + roomId;
+  $('#notify-toggle').checked = !state.muted.has(roomId);
+
   const info = state.roomInfo[roomId];
-  const memberIds = info ? info.members : null;
   const ul = $('#members');
-  if (memberIds) {
-    const all = [room ? room.user_id : null].concat(memberIds).filter((v, i, a) => v && a.indexOf(v) === i);
-    ul.replaceChildren(...all.map((id) => h('li', { class: 'row' },
-      h('span', { class: 'avatar', style: 'width:28px;height:28px;font-size:12px' }, initial(id)), id,
-      h('span', { class: 'muted' }, [room && id === room.user_id ? '방장' : '', id === state.me.user_id ? '나' : ''].filter(Boolean).join(' · ')))));
+  if (info) {
+    const all = roomMemberIds(roomId);
+    $('#pr-member-count').textContent = all.length + '명';
+    ul.replaceChildren(...all.map((id) => h('li', {},
+      avatar(displayName(id), id, 'sm'),
+      h('span', { class: 'grow' }, displayName(id), ' ', h('span', { class: 'muted' }, '@' + id)),
+      room && id === room.user_id ? h('span', { class: 'tag' }, '방장') : null,
+      id === state.me.user_id ? h('span', { class: 'tag' }, '나') : null)));
     friendChecks($('#invite-options'), 'invite', all);
   } else {
-    ul.replaceChildren(h('li', { class: 'muted' }, '멤버 조회 API가 아직 없습니다.'));
+    $('#pr-member-count').textContent = '';
+    ul.replaceChildren(h('li', { class: 'muted' }, '멤버 정보를 불러오는 중이에요.'));
     friendChecks($('#invite-options'), 'invite', room ? [room.user_id] : []);
   }
   renderMessages();
@@ -404,7 +569,7 @@ async function onJoin(e) {
   if (state.session) body.session_id = state.session;
   const res = await api('POST', '/room/join', body);
   f.reset();
-  toastRes(res, '입장했습니다.');
+  toastRes(res, '입장했어요.');
   if (!res.success) return;
   state.joined.add(state.current);
   openRoom(state.current);
@@ -415,10 +580,11 @@ async function onInvite(e) {
   const members = checkedValues(e.target, 'invite');
   if (!members.length) return toast(false, 'INVALID_PARAMS', '초대할 친구를 1명 이상 고르세요.');
   const res = await api('POST', '/room/invite', { room_id: state.current, user_id: state.me.user_id, members: members.join(',') });
-  toastRes(res, members.join(', ') + ' 님을 초대했습니다.');
+  toastRes(res, members.join(', ') + ' 님을 초대했어요.');
   if (!res.success) return;
   const info = state.roomInfo[state.current];
   if (info) info.members = info.members.concat(members.filter((m) => !info.members.includes(m)));
+  roomHeader(state.current);
   renderRoom();
 }
 
@@ -432,14 +598,24 @@ function pushMessage(roomId, msg) {
 function renderMessages() {
   const ol = $('#messages');
   const list = state.messages[state.current] || [];
-  ol.replaceChildren(...list.map((m) => {
-    const cls = m.system ? 'msg system' : (m.from === state.me.user_id ? 'msg mine' : 'msg');
-    const time = m.ts ? new Date(m.ts * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
-    return h('li', { class: cls },
-      m.system ? null : h('span', { class: 'meta' }, (m.from === state.me.user_id ? '나' : m.from) + (time ? ' · ' + time : '')),
-      h('span', { class: 'bubble' }, m.text));
-  }));
-  if (!list.length) ol.replaceChildren(h('li', { class: 'msg system' }, h('span', { class: 'bubble' }, '아직 메시지가 없습니다.')));
+  const items = [];
+  let prev = null;
+  list.forEach((m) => {
+    if (m.ts && (!prev || !prev.ts || !sameDay(new Date(prev.ts * 1000), new Date(m.ts * 1000))))
+      items.push(h('li', { class: 'day' }, fmtDay(m.ts)));
+    const mine = m.from === state.me.user_id;
+    // A run of messages from one sender shows the name and avatar once.
+    const first = !prev || prev.from !== m.from || (items.length && items[items.length - 1].classList.contains('day'));
+    items.push(h('li', { class: 'msg' + (mine ? ' mine' : '') + (first ? ' first' : '') },
+      mine ? null : h('span', { class: 'av-slot' }, first ? avatar(displayName(m.from), m.from, 'sm') : null),
+      h('div', { class: 'body' },
+        !mine && first ? h('span', { class: 'who' }, displayName(m.from)) : null,
+        h('div', { class: 'bubble' }, m.text,
+          m.ts ? h('span', { class: 'time' }, fmtTime(m.ts), mine ? icon('check') : null) : null))));
+    prev = m;
+  });
+  ol.replaceChildren(...items);
+  if (!list.length) ol.replaceChildren(h('li', { class: 'msg system' }, h('span', { class: 'bubble' }, '아직 메시지가 없어요. 첫 메시지를 보내 보세요.')));
   ol.scrollTop = ol.scrollHeight;
 }
 
@@ -449,7 +625,8 @@ async function loadHistory(roomId) {
   if (!res.success || !Array.isArray(res.data)) return;
   state.messages[roomId] = [];
   res.data.forEach((m) => pushMessage(roomId, { id: m.id, from: m.from, text: m.text, ts: m.ts }));
-  renderMessages();
+  if (roomId === state.current) renderMessages();
+  renderRooms();
 }
 
 async function onSend(e) {
@@ -462,7 +639,10 @@ async function onSend(e) {
   if (!res.success) return toastRes(res);
   f.reset();
   // With WebSocket up, the published message comes back to us.
-  if (!wsOpen()) pushMessage(state.current, { id: res.data && res.data.id, from: state.me.user_id, text, ts: Math.floor(Date.now() / 1000) });
+  if (!wsOpen()) {
+    pushMessage(state.current, { id: res.data && res.data.id, from: state.me.user_id, text, ts: Math.floor(Date.now() / 1000) });
+    renderRooms();
+  }
 }
 
 async function onFindFriend(e) {
@@ -479,7 +659,7 @@ async function onAddFriend() {
   const target = state.found;
   if (!target) return;
   const res = await api('POST', '/friend', { session_id: state.session, mdn: target.mdn });
-  toastRes(res, target.name + ' 님을 친구로 추가했습니다.');
+  toastRes(res, target.name + ' 님을 친구로 추가했어요.');
   if (!res.success) return;
   state.found = null;
   $('#friend-form').reset();
@@ -493,18 +673,18 @@ function renderFound() {
   show(box, !!f);
   if (!f) return box.replaceChildren();
   let action;
-  if (f.is_me) action = h('span', { class: 'muted' }, '나');
-  else if (f.is_friend) action = h('span', { class: 'pill pill-on' }, '이미 친구');
-  else action = h('button', { class: 'btn2 small', type: 'button', onclick: onAddFriend }, '친구 추가');
-  box.replaceChildren(h('div', { class: 'avatar' }, initial(f.name)),
-    h('div', { class: 'grow' }, h('div', {}, f.name), h('div', { class: 'muted' }, userTag(f))),
+  if (f.is_me) action = h('span', { class: 'tag' }, '나');
+  else if (f.is_friend) action = h('span', { class: 'tag' }, '이미 친구');
+  else action = h('button', { class: 'btn small', type: 'button', onclick: onAddFriend }, '친구 추가');
+  box.replaceChildren(avatar(f.name, f.user_id),
+    h('div', { class: 'grow' }, h('div', {}, h('b', {}, f.name)), h('div', { class: 'muted' }, userTag(f))),
     action);
 }
 
 function setWsStatus(kind, text) {
-  const el = $('#ws-status');
-  el.className = 'pill ws-' + kind + ' ' + { on: 'pill-on', wait: 'pill-wait', down: 'pill-down', off: 'pill-off' }[kind];
-  el.textContent = text;
+  $('#ws-status').textContent = text;
+  $('#ws-dot').className = 'status-dot ' + kind;
+  $('#ws-dot').title = text;
 }
 function wsOpen() { return state.ws && state.ws.readyState === WebSocket.OPEN; }
 
@@ -521,15 +701,16 @@ function onWsMessage(m) {
     if (!mine && !viewing) {
       state.unread[m.room_id] = (state.unread[m.room_id] || 0) + 1;
       updateTitle();
-      renderRooms();
-      if (m.room_id !== state.current) toast(true, '새 메시지', m.room_id + ' · ' + m.from + ': ' + m.text.slice(0, 60));
+      if (m.room_id !== state.current && !state.muted.has(m.room_id))
+        toast(true, '새 메시지', m.room_id + ' · ' + displayName(m.from) + ': ' + m.text.slice(0, 60));
     }
+    renderRooms();
   } else if (m.type === 'friend') {
     loadFriends();
-    if (m.from && m.from !== state.me.user_id) toast(true, '친구', m.from + ' 님이 나를 친구로 추가했습니다.');
+    if (m.from && m.from !== state.me.user_id) toast(true, '친구', m.from + ' 님이 나를 친구로 추가했어요.');
   } else if ((m.type === 'invite' || m.type === 'room') && m.room_id) {
     state.joined.add(m.room_id);
-    if (m.type === 'invite' && m.from !== state.me.user_id) toast(true, '초대', m.from + ' 님이 ' + m.room_id + ' 방에 초대했습니다.');
+    if (m.type === 'invite' && m.from !== state.me.user_id) toast(true, '초대', m.from + ' 님이 ' + m.room_id + ' 방에 초대했어요.');
     loadRooms();
     if (m.room_id === state.current) openRoom(m.room_id);
   }
@@ -572,7 +753,15 @@ function closeWs() {
   setWsStatus('off', '실시간 꺼짐');
 }
 
+function setLogOpen(open) {
+  show($('#log-box'), open);
+  $('#nav-log').classList.toggle('on', open);
+  localStorage.setItem('zt_log', open ? '1' : '0');
+}
+
 function init() {
+  state.muted = loadMuted();
+  state.profileOpen = window.innerWidth > 1180;
   $('#tab-login').addEventListener('click', () => setAuthTab('login'));
   $('#tab-signup').addEventListener('click', () => setAuthTab('signup'));
   $('#login-form').addEventListener('submit', onLogin);
@@ -582,19 +771,31 @@ function init() {
   $('#signup-form').addEventListener('submit', onSignup);
   $('#logout').addEventListener('click', logout);
   $('#toast-close').addEventListener('click', () => show($('#toast'), false));
-  $('#brand').addEventListener('click', goHome);
-  $('#to-home').addEventListener('click', goHome);
-  $('#to-create').addEventListener('click', openCreate);
-  $('#create-cancel').addEventListener('click', () => setView('home'));
+  $('#nav-chats').addEventListener('click', () => setNav('chats'));
+  $('#nav-friends').addEventListener('click', () => setNav('friends'));
+  $('#nav-log').addEventListener('click', () => setLogOpen($('#log-box').hidden));
+  $('#log-close').addEventListener('click', () => setLogOpen(false));
+  $('#log-clear').addEventListener('click', () => $('#log-list').replaceChildren());
+  document.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => setFilter(b.dataset.filter)));
+  $('#to-create').addEventListener('click', () => openCreate());
+  $('#home-create').addEventListener('click', () => openCreate());
+  $('#create-cancel').addEventListener('click', goHome);
   $('#view-create').addEventListener('submit', onCreate);
   fld($('#view-create'), 'room_id').addEventListener('input', updateRoomIdPreview);
   $('#search-form').addEventListener('submit', onSearch);
   $('#refresh-rooms').addEventListener('click', loadRooms);
-  $('#room-close').addEventListener('click', () => setView('home'));
+  $('#room-close').addEventListener('click', goHome);
+  $('#info-toggle').addEventListener('click', () => { state.profileOpen = !state.profileOpen; renderProfile(); });
+  $('#profile-close').addEventListener('click', () => { state.profileOpen = false; renderProfile(); });
+  $('#notify-toggle').addEventListener('change', (e) => {
+    if (e.target.checked) state.muted.delete(state.current);
+    else state.muted.add(state.current);
+    saveMuted();
+  });
+  $('#pf-chat').addEventListener('click', () => openCreate([state.selFriend], '1:1'));
   $('#join-gate').addEventListener('submit', onJoin);
   $('#invite-form').addEventListener('submit', onInvite);
   $('#send-form').addEventListener('submit', onSend);
-  $('#log-clear').addEventListener('click', () => $('#log-list').replaceChildren());
   $('#friend-form').addEventListener('submit', onFindFriend);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && state.current && state.unread[state.current]) {
@@ -603,6 +804,7 @@ function init() {
       renderRooms();
     }
   });
+  setLogOpen(localStorage.getItem('zt_log') === '1');
 
   const saved = sessionStorage.getItem('zt_me');
   if (saved) {

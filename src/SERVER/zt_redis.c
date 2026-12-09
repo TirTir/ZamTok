@@ -107,7 +107,7 @@ int redis_mdn_exists(const char *mdn)
 	return redis_exists_key(str_key);
 }
 
-int redis_user_save(const user_t *user)
+int redis_user_save(const user_t *user, const char *pwd_hash)
 {
 	redisReply *pt_reply = NULL;
 	char str_key[KEY_MAX_LEN];
@@ -115,7 +115,7 @@ int redis_user_save(const user_t *user)
 	char str_created[CREATED_MAX_LEN];
 
 	if (redis_get_ctx() == NULL || user == NULL || user->user_id[0] == '\0' ||
-	    user->mdn[0] == '\0')
+	    user->mdn[0] == '\0' || pwd_hash == NULL || pwd_hash[0] == '\0')
 		return ZT_RC_ARG_INVALID;
 
 	snprintf(str_key, sizeof(str_key), USER_KEY_FMT, user->user_id);
@@ -123,7 +123,7 @@ int redis_user_save(const user_t *user)
 	snprintf(str_created, sizeof(str_created), "%ld", (long)time(NULL));
 
 	pt_reply = redis_cmd(REDIS_USER_SAVE_CMD, str_key, user->name,
-				user->password, user->mdn, str_created);
+				pwd_hash, user->mdn, str_created);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
 		if (pt_reply)
 			freeReplyObject(pt_reply);
@@ -145,7 +145,7 @@ int redis_user_save(const user_t *user)
 	return ZT_RC_OK;
 }
 
-int redis_user_get(const char *user_id, user_t *out_user)
+int redis_user_get(const char *user_id, user_t *out_user, char *pwd_out, size_t pwd_size)
 {
 	redisReply *pt_reply = NULL;
 	char str_key[KEY_MAX_LEN];
@@ -172,7 +172,8 @@ int redis_user_get(const char *user_id, user_t *out_user)
 	}
 
 	snprintf(out_user->user_id, sizeof(out_user->user_id), "%s", user_id);
-	snprintf(out_user->password, sizeof(out_user->password), "%s", pt_reply->element[0]->str);
+	if (pwd_out != NULL && pwd_size > 0)
+		snprintf(pwd_out, pwd_size, "%s", pt_reply->element[0]->str);
 
 	if (pt_reply->element[1]->type != REDIS_REPLY_NIL && pt_reply->element[1]->str != NULL)
 		snprintf(out_user->name, sizeof(out_user->name), "%s", pt_reply->element[1]->str);
@@ -239,7 +240,7 @@ int redis_friend_list(const char *user_id, friend_t *out_friends, size_t max_fri
 			if (friend_id == NULL)
 				continue;
 
-			if (redis_user_get(friend_id, &t_user) == ZT_RC_OK) {
+			if (redis_user_get(friend_id, &t_user, NULL, 0) == ZT_RC_OK) {
 				snprintf(out_friends[count].user_id, sizeof(out_friends[count].user_id),
 					 "%s", t_user.user_id);
 				snprintf(out_friends[count].name, sizeof(out_friends[count].name), "%s",
@@ -259,7 +260,7 @@ int redis_friend_list(const char *user_id, friend_t *out_friends, size_t max_fri
 	return ZT_RC_OK;
 }
 
-int redis_room_save(const room_t *room)
+int redis_room_save(const room_t *room, const char *pwd_hash)
 {
 	redisReply *pt_reply = NULL;
 	char str_key[KEY_MAX_LEN];
@@ -268,7 +269,7 @@ int redis_room_save(const room_t *room)
 	int rc;
 
 	if (redis_get_ctx() == NULL || room == NULL || room->room_id[0] == '\0' ||
-	    room->creator_id[0] == '\0')
+	    room->creator_id[0] == '\0' || pwd_hash == NULL || pwd_hash[0] == '\0')
 		return ZT_RC_ARG_INVALID;
 
 	snprintf(str_key, sizeof(str_key), ROOM_KEY_FMT, room->room_id);
@@ -280,7 +281,7 @@ int redis_room_save(const room_t *room)
 
 	snprintf(str_created, sizeof(str_created), "%ld", (long)time(NULL));
 
-	pt_reply = redis_cmd(REDIS_ROOM_SAVE_CMD, str_key, room->password,
+	pt_reply = redis_cmd(REDIS_ROOM_SAVE_CMD, str_key, pwd_hash,
 				str_created, room->creator_id, room->room_type, room->members,
 				room->channel_id);
 	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
@@ -305,7 +306,7 @@ int redis_room_save(const room_t *room)
 	return ZT_RC_OK;
 }
 
-int redis_room_get(const char *room_id, room_t *out_room)
+int redis_room_get(const char *room_id, room_t *out_room, char *pwd_out, size_t pwd_size)
 {
 	redisReply *pt_reply = NULL;
 	char str_key[KEY_MAX_LEN];
@@ -331,7 +332,8 @@ int redis_room_get(const char *room_id, room_t *out_room)
 	}
 
 	snprintf(out_room->room_id, sizeof(out_room->room_id), "%s", room_id);
-	snprintf(out_room->password, sizeof(out_room->password), "%s", pt_reply->element[0]->str);
+	if (pwd_out != NULL && pwd_size > 0)
+		snprintf(pwd_out, pwd_size, "%s", pt_reply->element[0]->str);
 
 	if (pt_reply->element[1]->type != REDIS_REPLY_NIL && pt_reply->element[1]->str != NULL)
 		snprintf(out_room->creator_id, sizeof(out_room->creator_id), "%s",
@@ -395,7 +397,7 @@ int redis_room_list(room_t *out_rooms, size_t max_rooms)
 				if (!p || *(p + 1) == '\0')
 					continue;
 
-				if (redis_room_get(p + 1, &out_rooms[count]) == ZT_RC_OK)
+				if (redis_room_get(p + 1, &out_rooms[count], NULL, 0) == ZT_RC_OK)
 					count++;
 			}
 		}
@@ -416,7 +418,7 @@ int redis_room_invite(const char *room_id, const char *user_id, const char *memb
 	if (redis_get_ctx() == NULL || room_id == NULL || user_id == NULL || members == NULL)
 		return ZT_RC_ARG_INVALID;
 
-	rc = redis_room_get(room_id, &t_room);
+	rc = redis_room_get(room_id, &t_room, NULL, 0);
 	if (rc != ZT_RC_OK)
 		return rc;
 
@@ -555,4 +557,33 @@ static int redis_add_room_members(const char *room_id, const char *members)
 	}
 
 	return ZT_RC_OK;
+}
+
+static int redis_set_pwd(const char *key_fmt, const char *id, const char *pwd_hash)
+{
+	redisReply *pt_reply;
+	char str_key[KEY_MAX_LEN];
+
+	if (redis_get_ctx() == NULL || id == NULL || pwd_hash == NULL || pwd_hash[0] == '\0')
+		return ZT_RC_ARG_INVALID;
+
+	snprintf(str_key, sizeof(str_key), key_fmt, id);
+	pt_reply = redis_cmd("HSET %s pwd %s", str_key, pwd_hash);
+	if (pt_reply == NULL || pt_reply->type == REDIS_REPLY_ERROR) {
+		if (pt_reply)
+			freeReplyObject(pt_reply);
+		return ZT_RC_REDIS;
+	}
+	freeReplyObject(pt_reply);
+	return ZT_RC_OK;
+}
+
+int redis_user_set_pwd(const char *user_id, const char *pwd_hash)
+{
+	return redis_set_pwd(USER_KEY_FMT, user_id, pwd_hash);
+}
+
+int redis_room_set_pwd(const char *room_id, const char *pwd_hash)
+{
+	return redis_set_pwd(ROOM_KEY_FMT, room_id, pwd_hash);
 }

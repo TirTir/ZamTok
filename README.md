@@ -39,16 +39,27 @@ C로 만든 epoll 기반 채팅 서버와 웹 클라이언트입니다. Redis에
 4. 다음 조건에 해당하면 회원가입을 제한한다.
    - 동일한 `user_id`가 이미 존재하는 경우
    - 동일한 `mdn`이 이미 등록된 경우
-5. 검증이 완료되면 사용자 정보를 저장하고 가입 처리를 완료한다.
+5. 검증이 완료되면 비밀번호를 해시한 뒤 사용자 정보를 저장하고 가입 처리를 완료한다.
 
 > `user_id`와 `mdn`은 사용자별로 고유한 값이어야 한다.
+
+#### 비밀번호 저장
+
+비밀번호는 평문으로 저장하지 않는다. 사용자 비밀번호와 채팅방 입장 비밀번호 모두 같은 방식을 쓴다(`src/SERVER/zt_pwd.c`).
+
+- libxcrypt의 yescrypt(`$y$...`)로 솔트를 넣어 해시하고, Redis 해시의 `pwd` 필드에 저장한다.
+- 비교할 때는 입력값을 저장된 해시의 설정으로 다시 해시해 상수 시간으로 비교한다.
+- 해시를 도입하기 전에 저장된 평문 값은 그대로 비교하고, 로그인이나 방 입장에 성공하면 그 자리에서 해시로 바꿔 저장한다.
+- 없는 아이디로 로그인해도 더미 해시를 한 번 계산해, 응답 시간으로 계정 존재 여부를 알 수 없게 한다.
+
+빌드할 때 `-lcrypt`(libxcrypt)를 연결한다.
 
 ---
 
 ### 2. 로그인
 
-사용자는 아이디와 비밀번호를 입력하여 로그인한다.  
-로그인에 성공하면 API 인증에 사용할 access token과 refresh token을 발급한다.
+사용자는 아이디와 비밀번호를 입력하여 로그인한다.
+로그인에 성공하면 이후 API 인증에 쓸 세션 토큰(`session_id`)을 하나 발급한다.
 
 #### 입력 정보
 
@@ -60,76 +71,48 @@ C로 만든 epoll 기반 채팅 서버와 웹 클라이언트입니다. Redis에
 #### 처리 절차
 
 1. `user_id`와 `password`를 입력받는다.
-2. `user_id`를 기준으로 사용자 정보를 조회한다.
+2. `user_id`를 기준으로 사용자 정보와 저장된 비밀번호 해시를 조회한다.
 3. 사용자 존재 여부와 비밀번호 일치 여부를 확인한다.
 4. 인증에 실패하면 로그인 실패 응답을 반환한다.
-5. 인증에 성공하면 access token과 refresh token을 생성한다.
-6. 생성된 토큰, 사용자 정보 및 만료 시간을 Redis에 저장한다.
-7. 클라이언트에 access token과 refresh token을 반환한다.
+5. 인증에 성공하면 세션 토큰을 생성해 Redis에 저장한다.
+6. 클라이언트에 `user_id`, `name`, `session_id`를 반환한다.
 
 #### 로그인 실패 조건
 
 - `user_id`에 해당하는 사용자가 존재하지 않는 경우
 - 입력한 비밀번호가 저장된 비밀번호와 일치하지 않는 경우
 
+두 경우 모두 같은 오류(`INVALID_CREDENTIALS`)를 반환해, 응답만으로 계정 존재 여부를 알 수 없게 한다.
+
 ---
 
-### 3. 토큰 관리
+### 3. 세션 관리
 
-#### 토큰 종류
+#### 세션 토큰
 
-| 토큰 | 기본 만료 시간 | 용도 |
-|:---|:---:|:---|
-| Access Token | 30분 | 일반 API 요청 인증 |
-| Refresh Token | 14일 | Access Token 재발급 |
-
-토큰 만료 시간은 코드에 직접 고정하지 않고 Kubernetes `ConfigMap`을 통해 설정한다.
-
-#### 생성 방식
-
-Access Token과 Refresh Token은 OpenSSL에서 제공하는 `RAND_bytes()`를 사용하여 생성한다.
-
-- 암호학적으로 안전한 난수로 구성한다.
-- 두 토큰은 서로 다른 값으로 생성한다.
-- 일반적인 `rand()` 함수는 결과를 예측할 수 있으므로 인증 토큰 생성에 사용하지 않는다.
-- 토큰은 JWT가 아닌 고유한 랜덤 문자열 방식으로 관리한다.
-
-#### OpenSSL 라이브러리
-
-빌드 시 OpenSSL crypto 라이브러리를 연결한다.
-
-```bash
--lcrypto
-```
-
-`-lcrypto`는 JWT 서명을 위한 것이 아니라 다음 기능을 사용하기 위해 추가한다.
-
-- 안전한 랜덤 토큰 생성
-- 토큰의 SHA-256 해시 처리
-- 비밀번호 해시 관련 보조 처리
-
-#### Redis 저장 정보
-
-로그인에 성공하면 Redis에 다음 정보를 저장한다.
-
-| 저장 정보 | 설명 |
+| 항목 | 값 |
 |:---|:---|
-| 토큰 | Access Token 또는 Refresh Token |
-| `user_id` | 토큰을 발급받은 사용자 |
-| 토큰 종류 | Access 또는 Refresh |
-| 만료 시간 | 토큰이 유효한 기간 |
+| 형식 | 32자 16진수 문자열 (16바이트 난수) |
+| 생성 | `getrandom()` (커널의 암호학적 난수). `rand()`는 예측할 수 있어 쓰지 않는다 |
+| 저장 | Redis `session:<token>` → `user_id`, `SET ... EX` |
+| 만료 | 24시간 (`SESSION_TTL_SEC`, `src/SERVER/zt_session.h`) |
+| 연장 | 세션을 확인할 때마다 TTL을 24시간으로 다시 늘린다 |
 
-> Redis의 TTL 기능을 사용하여 토큰 만료 시간을 관리한다.
+- 토큰은 하나만 쓴다. access/refresh 토큰을 나누지 않고, JWT도 아니다.
+- 클라이언트는 요청 본문이나 쿼리의 `session_id`로 토큰을 보낸다. `Authorization` 헤더는 쓰지 않는다.
+- 토큰이 없거나 만료되면 `INVALID_SESSION`을 반환하고, 웹 클라이언트는 로그인 화면으로 돌아간다.
+
+> 처음에는 access token(30분)과 refresh token(14일)으로 나누는 설계였지만, 지금은 위의 단일 세션 토큰으로 구현돼 있다. 토큰 분리는 향후 과제로 남긴다.
 
 ---
 
 ### 4. 연락처
 
-연락처 기능은 전화번호인 `mdn`을 이용해 가입된 사용자를 검색하고, 검색된 사용자를 자신의 친구 목록에 추가하는 기능이다.
+연락처 기능은 전화번호인 `mdn`을 이용해 가입된 사용자를 검색하고, 검색된 사용자를 친구 목록에 추가하는 기능이다.
 
-친구 관계는 기본적으로 **단방향**으로 관리한다.
+친구 관계는 **양방향(상호)**으로 관리한다.
 
-예를 들어 사용자 A가 사용자 B를 친구로 추가하더라도 사용자 B의 친구 목록에 사용자 A가 자동으로 추가되지는 않는다.
+사용자 A가 사용자 B를 친구로 추가하면 A의 친구 목록(`friends:A`)과 B의 친구 목록(`friends:B`)에 서로가 함께 등록된다. 두 목록은 Lua 스크립트 하나로 함께 추가해, 한쪽만 등록되는 일이 없다. 추가가 끝나면 두 사용자에게 WebSocket `friend` 이벤트를 보내 친구 목록을 다시 불러오게 한다.
 
 #### 연락처 정보
 
@@ -139,21 +122,18 @@ Access Token과 Refresh Token은 OpenSSL에서 제공하는 `RAND_bytes()`를 �
 | `name` | `char[16]` | 필수 | 친구의 이름 또는 닉네임 |
 | `mdn` | `char[16]` | 필수 | 친구의 전화번호 |
 
-#### 처리 절차
+#### 처리 절차 (검색: `GET /user?mdn=&session_id=`)
 
-1. `Authorization` 헤더에서 Access Token을 추출한다.
-2. Redis에서 Access Token을 조회한다.
-3. 토큰이 유효하면 요청자의 `user_id`를 확인한다.
-4. 요청에 `mdn` 파라미터가 존재하는지 확인한다.
-5. `mdn` 형식이 유효한지 검증한다.
-6. MDN 인덱스를 조회하여 가입된 사용자를 검색한다.
-7. 사용자가 존재하면 다음 정보를 반환한다.
+1. `session_id`로 Redis의 세션을 조회해 요청자의 `user_id`를 확인한다.
+2. 요청에 `mdn` 파라미터가 존재하는지 확인한다.
+3. `mdn` 형식(숫자만)이 유효한지 검증한다.
+4. MDN 인덱스(`mdn:<mdn>`)를 조회하여 가입된 사용자를 검색한다.
+5. 사용자가 존재하면 다음 정보를 반환한다.
    - `user_id`
    - `name`
    - `mdn`
-   - `is_friend`
-8. 검색된 사용자가 요청자 자신인지 확인한다.
-9. 검색된 사용자가 이미 친구로 등록되어 있는지 확인한다.
+   - `is_friend`: 이미 친구인지
+   - `is_me`: 요청자 자신인지
 
 #### `is_friend` 값
 
@@ -162,13 +142,13 @@ Access Token과 Refresh Token은 OpenSSL에서 제공하는 `RAND_bytes()`를 �
 | `true` | 이미 친구로 등록된 사용자 |
 | `false` | 친구로 등록되지 않은 사용자 |
 
-#### 친구 추가 제한 조건
+#### 친구 추가 제한 조건 (`POST /friend`)
 
 다음 조건에 해당하면 친구 추가를 제한한다.
 
-- 검색된 MDN이 요청자 자신의 MDN인 경우
-- 검색된 사용자가 이미 친구로 등록된 경우
-- 해당 MDN으로 가입된 사용자가 존재하지 않는 경우
+- 검색된 MDN이 요청자 자신의 MDN인 경우 (`SELF_FRIEND`)
+- 검색된 사용자가 이미 친구로 등록된 경우 (`ALREADY_FRIEND`)
+- 해당 MDN으로 가입된 사용자가 존재하지 않는 경우 (`USER_NOT_FOUND`)
 
 > 자신의 MDN을 검색한 경우 사용자 정보는 반환하지만, 친구 추가는 허용하지 않는다.
 
@@ -188,7 +168,7 @@ Access Token과 Refresh Token은 OpenSSL에서 제공하는 `RAND_bytes()`를 �
 
 ## 로컬 실행
 
-필요한 것: `gcc`, `make`, `libhiredis-dev`, Docker 또는 Podman(Redis용)
+필요한 것: `gcc`, `make`, `libhiredis-dev`, `libcrypt-dev`(libxcrypt), Docker 또는 Podman(Redis용)
 
 Redis를 띄웁니다. Podman이면 `docker`를 `podman`으로 바꿔 실행합니다.
 ```bash
@@ -230,7 +210,7 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 | POST | `/room/message` | 메시지 전송 (`session_id` 필요) |
 | GET | `/room/messages?room_id=&session_id=` | 최근 메시지 50개 조회 |
 | GET | `/user?mdn=&session_id=` | 전화번호로 사용자 검색 (`is_friend`, `is_me` 포함) |
-| POST | `/friend` | 친구 추가 (`session_id`, `mdn`), 단방향 |
+| POST | `/friend` | 친구 추가 (`session_id`, `mdn`), 양쪽 목록에 함께 등록 |
 | GET | `/ws?session_id=` | WebSocket 연결. `message`, `invite`, `room`, `friend` 이벤트 수신. 서버가 30초마다 ping을 보냅니다 |
 
 ## 배포 (CI/CD, Helm)
@@ -248,14 +228,14 @@ cd src/SERVER && make clean && make && ZT_WEB_ROOT=../WEB/public REDIS_HOST=127.
 
 Redis는 공식 이미지(`redis:7-alpine`)를 그대로 씁니다.
 
-`zamtok-base`는 server 이미지의 공통 바탕입니다. `-builder` 태그에는 gcc, make, hiredis가, 버전만 있는 태그에는 hiredis 공유 라이브러리와 파드 안에서 쓸 도구(tcsh, ncurses, less, vim-minimal, procps-ng)가 들어 있습니다. CI는 Docker Hub에 같은 `BASE_TAG`가 없을 때만 베이스를 빌드합니다. `Dockerfile-base`를 고치면 `main.yml`의 `BASE_TAG`와 `Dockerfile-server`의 `ARG BASE_TAG`를 함께 올립니다.
+`zamtok-base`는 server 이미지의 공통 바탕입니다. `-builder` 태그에는 gcc, make, hiredis, libxcrypt 개발 파일이, 버전만 있는 태그에는 hiredis·libxcrypt 공유 라이브러리와 파드 안에서 쓸 도구(tcsh, ncurses, less, vim-minimal, procps-ng)가 들어 있습니다. CI는 Docker Hub에 같은 `BASE_TAG`가 없을 때만 베이스를 빌드합니다. `Dockerfile-base`를 고치면 `main.yml`의 `BASE_TAG`와 `Dockerfile-server`의 `ARG BASE_TAG`를 함께 올립니다.
 
 로컬에서 빌드할 때는 `src`에서 베이스를 먼저 만듭니다.
 ```bash
-docker build -f release/Dockerfile-base --target builder -t docker.io/tirtir0827/zamtok-base:0.1.0-builder .
+docker build -f release/Dockerfile-base --target builder -t docker.io/tirtir0827/zamtok-base:0.2.0-builder .
 ```
 ```bash
-docker build -f release/Dockerfile-base --target runtime -t docker.io/tirtir0827/zamtok-base:0.1.0 .
+docker build -f release/Dockerfile-base --target runtime -t docker.io/tirtir0827/zamtok-base:0.2.0 .
 ```
 ```bash
 docker build -f release/Dockerfile-server -t zamtok-server .
@@ -310,6 +290,7 @@ oc annotate route data3-web -n <namespace> haproxy.router.openshift.io/timeout=1
 ## 진행 상황
 
 - [x] 회원가입, 로그인, 세션
+- [x] 비밀번호 해시 저장 (yescrypt)
 - [x] 채팅방 생성, 검색, 입장, 초대
 - [x] 메시지 전송 및 이력 조회
 - [x] 웹 클라이언트

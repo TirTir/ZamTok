@@ -22,15 +22,19 @@
 int redis_connect(const char *str_host, int i_port);
 void redis_disconnect(void);
 
-int redis_user_save(const user_t *user);
+/* pwd_hash is stored instead of user->password. */
+int redis_user_save(const user_t *user, const char *pwd_hash);
 int redis_user_exists(const char *user_id);
 int redis_mdn_exists(const char *mdn);
-int redis_user_get(const char *user_id, user_t *out_user);
+/* pwd_out may be NULL; out_user->password is never filled. */
+int redis_user_get(const char *user_id, user_t *out_user, char *pwd_out, size_t pwd_size);
+int redis_user_set_pwd(const char *user_id, const char *pwd_hash);
 int redis_friend_list(const char *user_id, friend_t *out_friends, size_t max_friends);
 int redis_user_is_friend(const char *user_id, const char *friend_id);
 
-int redis_room_save(const room_t *room);
-int redis_room_get(const char *room_id, room_t *out_room);
+int redis_room_save(const room_t *room, const char *pwd_hash);
+int redis_room_get(const char *room_id, room_t *out_room, char *pwd_out, size_t pwd_size);
+int redis_room_set_pwd(const char *room_id, const char *pwd_hash);
 int redis_room_list(room_t *out_rooms, size_t max_rooms);
 int redis_room_invite(const char *room_id, const char *user_id, const char *members);
 

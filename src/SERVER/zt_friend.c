@@ -68,7 +68,7 @@ static int friend_resolve(const char *session, const char *mdn, char *me, size_t
 		return ZT_RC_FAIL;
 	}
 
-	if (redis_user_get(target_id, target) != ZT_RC_OK) {
+	if (redis_user_get(target_id, target, NULL, 0) != ZT_RC_OK) {
 		*status = HTTP_NOT_FOUND;
 		*err = ZT_ERR_USER_NOT_FOUND;
 		return ZT_RC_FAIL;
@@ -115,7 +115,7 @@ int http_find_user(int sock_fd, const char *buf, req_t *request)
 	return msg_respond(sock_fd, request, HTTP_OK, ZT_ERR_SUCCESS, data_json);
 }
 
-/* POST /friend {"session_id","mdn"}: one-way, like the spec. */
+/* POST /friend {"session_id","mdn"}: adds both directions. */
 int http_add_friend(int sock_fd, const char *buf, req_t *request)
 {
 	char session[SESSION_TOKEN_SIZE + 1] = { 0 };
